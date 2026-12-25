@@ -1,0 +1,108 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: #141414;
+  color: #cccccc;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+}
+
+::selection {
+  background: rgba(13, 153, 255, 0.28);
+  color: #ffffff;
+}
+
+/* Native <dialog> top-layer scroll containment & backdrop */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(2px);
+}
+
+/* Accessible tab indicator via pseudo-element border (preserved in forced-colors mode) */
+.ide-tab {
+  position: relative;
+}
+
+.ide-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 1.5px solid #0d99ff;
+}
+
+/* React Flow neutral VS Code / Figma dark chrome */
+.react-flow__attribution {
+  display: none;
+}
+
+.react-flow__controls {
+  background: #252526 !important;
+  border: 1px solid #383838 !important;
+  border-radius: 6px !important;
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45) !important;
+}
+
+.react-flow__controls-button {
+  background: #252526 !important;
+  border-bottom: 1px solid #333333 !important;
+  fill: #cccccc !important;
+  width: 26px !important;
+  height: 26px !important;
+}
+
+.react-flow__controls-button:hover {
+  background: #323233 !important;
+  fill: #ffffff !important;
+}
+
+.react-flow__minimap {
+  background: #252526 !important;
+  border: 1px solid #383838 !important;
+  border-radius: 6px !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45) !important;
+}
+
+/* Crisp subtle dark IDE scrollbars */
+.ide-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #3a3a3a transparent;
+}
+
+.ide-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.ide-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ide-scroll::-webkit-scrollbar-thumb {
+  background-color: #3a3a3a;
+  border-radius: 9999px;
+}
+
+.ide-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: #4f4f4f;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ide-motion {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
