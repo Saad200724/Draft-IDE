@@ -6,6 +6,7 @@ import {
   Search,
   Upload,
 } from 'lucide-react';
+import { CiprIcon } from './CiprIcon';
 import type { PeerPresence, UserProfile } from '../types/draft';
 
 interface NavbarProps {
@@ -14,9 +15,11 @@ interface NavbarProps {
   peers: PeerPresence[];
   sidebarOpen: boolean;
   dockOpen: boolean;
+  ciprOpen: boolean;
   statusMessage: string | null;
   onToggleSidebar: () => void;
   onToggleDock: () => void;
+  onToggleCipr: () => void;
   onExportProject: () => void;
   onImportProject: (file: File) => void;
   onOpenPalette: () => void;
@@ -31,9 +34,11 @@ export function Navbar({
   peers,
   sidebarOpen,
   dockOpen,
+  ciprOpen,
   statusMessage,
   onToggleSidebar,
   onToggleDock,
+  onToggleCipr,
   onExportProject,
   onImportProject,
   onOpenPalette,
@@ -141,6 +146,21 @@ export function Navbar({
             }`}
           >
             <PanelBottom className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleCipr}
+            title="Toggle Cipr AI Agent (Ctrl+I)"
+            aria-label="Toggle Cipr AI Agent"
+            aria-pressed={ciprOpen}
+            className={`inline-flex h-6 items-center gap-1 rounded-[4px] px-1.5 text-[11px] font-medium transition ${
+              ciprOpen
+                ? 'bg-[#2c2c2c] text-white'
+                : 'text-[#9d9d9d] hover:bg-[#2a2a2a] hover:text-[#e5e5e5]'
+            }`}
+          >
+            <CiprIcon className="h-3.5 w-3.5" />
+            <span className="hidden lg:inline">Cipr</span>
           </button>
         </div>
 

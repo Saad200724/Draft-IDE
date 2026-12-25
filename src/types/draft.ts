@@ -2,6 +2,45 @@ export type DraftNodeKind = 'python' | 'javascript' | 'visualizer' | 'note';
 
 export type PyodideState = 'idle' | 'loading' | 'ready' | 'error';
 
+export type CiprScope = 'file' | 'pipeline' | 'canvas';
+export type CiprMode = 'agent' | 'hint';
+
+export interface CiprAction {
+  type: 'UPDATE_NODE_CODE' | 'CREATE_NODE' | 'CONNECT_NODES';
+  nodeId?: string;
+  tempId?: string;
+  kind?: DraftNodeKind;
+  title?: string;
+  code?: string;
+  sourceId?: string;
+  targetId?: string;
+}
+
+export interface CiprResponse {
+  thought: string;
+  reply: string;
+  actions: CiprAction[];
+}
+
+export interface CiprAppliedBadge {
+  label: string;
+  nodeId?: string;
+  kind: 'updated' | 'created' | 'connected';
+}
+
+export interface CiprMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  scope: CiprScope;
+  mode: CiprMode;
+  thought?: string;
+  badges?: CiprAppliedBadge[];
+  isError?: boolean;
+  needsKey?: boolean;
+  timestamp: string;
+}
+
 export interface VisualMetric {
   label: string;
   value: string | number;
@@ -72,7 +111,7 @@ export interface ConsoleLogEntry {
   timestamp: string;
   nodeId?: string;
   sourceTitle: string;
-  kind: DraftNodeKind | 'system' | 'repl' | 'pkg';
+  kind: DraftNodeKind | 'system' | 'repl' | 'pkg' | 'cipr';
   level: 'info' | 'success' | 'error';
   message: string;
   durationMs?: number;

@@ -30,6 +30,11 @@ Students, study groups, and classrooms face the same friction every day:
   - **Output**: Timestamped execution stream across all frames, packages, and system events (click any frame tag to jump to it on the canvas).
   - **Data Inspector**: Structured JSON cards showing exact payloads flowing across wires.
   - **Debug Console (REPL)**: Evaluate live JavaScript or Python expressions with `↑`/`↓` command history.
+- **Cipr Spatial AI Agent (Gemini 3.8 Flash / 3.5 Flash-Lite via `@google/genai`)**:
+  - **3 Context Scopes**: **`File`** (active frame + immediate upstream input), **`Pipeline`** (entire wire-connected chain), and **`Canvas`** (full workspace graph).
+  - **2 Permission Modes**: **`Agent`** (applies structured JSON `UPDATE_NODE_CODE`, `CREATE_NODE`, and `CONNECT_NODES` actions live into Yjs with 1-click **Undo**) and **`Hint`** (read-only Socratic study tutor that blocks code rewrites and drops `HINT_*.md` notes).
+  - **Dual API Key Support**: Built-in `/api/agent` proxy (`server/ciprAgent.mjs` + Vercel Serverless `api/agent.mjs` reading `GEMINI_API_KEY`) plus **Bring Your Own Key (BYOK)** stored strictly in browser `localStorage`.
+  - Inline **`Fix with Cipr`** and **`Study Hint`** buttons directly inside runtime error drawers.
 - **Real-Time P2P Multiplayer & Built-In Signaling Relay (`Yjs`)**:
   - Built-in `/yjs-signaling` WebSocket relay attached directly to Vite dev & preview servers (`server/yjsSignaling.mjs`), plus a standalone `npm run signaling` server (`server/signaling.mjs`).
   - **Share & Collaborate** dialog with live signaling status, invite link, 1-click **Open Peer Tab**, **Same Wi-Fi / LAN Join Link** (`/api/network-info`), room code switcher, and customizable display names/cursor colors.
@@ -55,6 +60,7 @@ Students, study groups, and classrooms face the same friction every day:
 | Code Editor | Monaco Editor (`@monaco-editor/react`) | Syntax highlighting, breadcrumbs, `Ctrl+Enter` run, Focus Split-Editor |
 | Python Runtime | Pyodide (WASM) + `micropip` | Zero-server Python execution & PyPI package installation |
 | JS & Visualizer Runtime | Sandboxed Web Workers + React SVG | Isolated JS execution (5s timeout) & XSS-safe charts/plots/tables |
+| AI Spatial Agent | **Cipr** — `@google/genai` (Gemini 3.8 Flash / 3.5 Flash-Lite) + `/api/agent` + BYOK | Scoped context (`File` / `Pipeline` / `Canvas`), `Agent` vs `Hint` modes, structured Yjs actions |
 | Multiplayer & Offline | Yjs CRDT + `y-webrtc` + `y-indexeddb` + `ws` | Built-in `/yjs-signaling` relay, P2P live cursors & local-first offline persistence |
 
 ---
@@ -92,6 +98,7 @@ npm run build
 | Shortcut | Action |
 | :--- | :--- |
 | `Ctrl+K` / `Cmd+K` | Open Command Center (Quick Pick) |
+| `Ctrl+I` / `Cmd+I` | Toggle **Cipr** Spatial AI Agent pane |
 | `Ctrl+Enter` (in editor) | Run active frame |
 | `Ctrl+Shift+Enter` | Run full wired pipeline |
 | `V` | Select & Move tool |

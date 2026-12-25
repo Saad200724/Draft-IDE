@@ -2,11 +2,12 @@ import { useEffect, useId, useRef } from 'react';
 import Editor from '@monaco-editor/react';
 import type { Node } from '@xyflow/react';
 import { ChevronRight, Loader2, Play, X } from 'lucide-react';
+import { CiprIcon } from './CiprIcon';
 import { CopyActionButton } from './CopyActionButton';
 import { FileTypeIcon, splitFilePath } from './FileTypeIcon';
 import { ModalDialog } from './ModalDialog';
 import { isVisualOutputSpec, VisualPreview } from './VisualPreview';
-import type { DraftNodeData, ExecutionResult } from '../types/draft';
+import type { CiprMode, DraftNodeData, ExecutionResult } from '../types/draft';
 
 interface FocusEditorModalProps {
   open: boolean;
@@ -18,6 +19,7 @@ interface FocusEditorModalProps {
   onCodeChange: (id: string, code: string) => void;
   onTitleChange: (id: string, title: string) => void;
   onRunNode: (id: string) => void;
+  onAskCipr?: (id: string, preset?: { mode: CiprMode; prompt?: string }) => void;
 }
 
 function formatJson(val: unknown): string {
@@ -40,6 +42,7 @@ export function FocusEditorModal({
   onCodeChange,
   onTitleChange,
   onRunNode,
+  onAskCipr,
 }: FocusEditorModalProps) {
   const titleId = useId();
   const runRef = useRef<(() => void) | null>(null);
@@ -107,6 +110,19 @@ export function FocusEditorModal({
           </div>
 
           <div className="flex items-center gap-1.5">
+            {onAskCipr && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onAskCipr(node.id);
+                }}
+                className="inline-flex h-6 items-center gap-1.5 rounded-[3px] border border-[#3c3c3c] bg-[#2c2c2c] px-2 text-[11px] text-[#e5e5e5] hover:border-[#0d99ff] hover:bg-[#333333]"
+              >
+                <CiprIcon className="h-3.5 w-3.5" />
+                Ask Cipr
+              </button>
+            )}
             <CopyActionButton
               getText={() => node.data.code}
               label="Copy"

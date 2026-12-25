@@ -11,6 +11,7 @@
     "signaling": "node server/signaling.mjs"
   },
   "dependencies": {
+    "@google/genai": "^3.12.0",
     "@monaco-editor/react": "^4.7.0",
     "@xyflow/react": "^13.1.0",
     "lucide-react": "^1.96.0",

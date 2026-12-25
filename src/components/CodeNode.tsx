@@ -9,11 +9,12 @@ import {
   ChevronsUpDown,
   X,
 } from 'lucide-react';
+import { CiprIcon } from './CiprIcon';
 import { CopyActionButton } from './CopyActionButton';
 import { FileTypeIcon, splitFilePath } from './FileTypeIcon';
 import { isVisualOutputSpec, VisualPreview } from './VisualPreview';
 import { ChevronRight } from 'lucide-react';
-import type { DraftNodeData } from '../types/draft';
+import type { CiprMode, DraftNodeData } from '../types/draft';
 
 export interface CodeNodeCallbacks {
   onCodeChange: (id: string, code: string) => void;
@@ -22,6 +23,7 @@ export interface CodeNodeCallbacks {
   onDeleteNode: (id: string) => void;
   onDuplicateNode: (id: string) => void;
   onExpandNode: (id: string) => void;
+  onAskCipr?: (id: string, preset?: { mode: CiprMode; prompt?: string }) => void;
 }
 
 type CodeNodeProps = NodeProps & {
@@ -171,6 +173,15 @@ export const CodeNode = memo(function CodeNode({ id, data, selected }: CodeNodeP
             </button>
             <button
               type="button"
+              onClick={() => callbacks?.onAskCipr?.(id)}
+              title="Ask Cipr about this file"
+              aria-label={`Ask Cipr about ${data.title}`}
+              className="nodrag flex h-[22px] w-[22px] items-center justify-center rounded-[3px] opacity-80 transition hover:bg-[#333333] hover:opacity-100"
+            >
+              <CiprIcon className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
               onClick={() => callbacks?.onExpandNode(id)}
               title="Open Focus Editor"
               aria-label={`Open ${data.title} in Focus Editor`}
@@ -302,10 +313,43 @@ export const CodeNode = memo(function CodeNode({ id, data, selected }: CodeNodeP
               {exec.status === 'running' ? (
                 <p className="py-0.5 font-mono text-[11px] text-[#0d99ff]">Running...</p>
               ) : exec.status === 'error' ? (
-                <pre className="ide-scroll max-h-28 overflow-auto whitespace-pre-wrap rounded-[3px] border border-[#5a2a2a] bg-[#2a1515] p-2 font-mono text-[11px] text-[#f48771]">
-                  {exec.stdout ? `${exec.stdout}\n` : ''}
-                  {exec.error}
-                </pre>
+                <div className="space-y-1.5">
+                  <pre className="ide-scroll max-h-28 overflow-auto whitespace-pre-wrap rounded-[3px] border border-[#5a2a2a] bg-[#2a1515] p-2 font-mono text-[11px] text-[#f48771]">
+                    {exec.stdout ? `${exec.stdout}\n` : ''}
+                    {exec.error}
+                  </pre>
+                  {callbacks?.onAskCipr && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          callbacks.onAskCipr?.(id, {
+                            mode: 'agent',
+                            prompt:
+                              'Fix the runtime error in this file while preserving its upstream/downstream data contract.',
+                          })
+                        }
+                        className="nodrag inline-flex h-6 items-center gap-1.5 rounded-[3px] border border-[#383838] bg-[#252526] px-2 text-[10.5px] font-medium text-[#e5e5e5] transition hover:border-[#0d99ff] hover:bg-[#2c2c2c]"
+                      >
+                        <CiprIcon className="h-3 w-3" />
+                        Fix with Cipr
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          callbacks.onAskCipr?.(id, {
+                            mode: 'hint',
+                            prompt:
+                              'Explain why this error happened and drop a short Study Hint note without modifying my code.',
+                          })
+                        }
+                        className="nodrag inline-flex h-6 items-center rounded-[3px] border border-[#2f2f2f] bg-[#1e1e1e] px-2 text-[10.5px] text-[#9d9d9d] transition hover:border-[#4a4a4a] hover:text-[#e5e5e5]"
+                      >
+                        Study Hint
+                      </button>
+                    </div>
+                  )}
+                </div>
               ) : visualSpec ? (
                 <div className="space-y-1.5">
                   <VisualPreview spec={visualSpec} />

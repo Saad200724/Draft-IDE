@@ -1,23 +1,40 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { createCiprMiddleware } from './server/ciprAgent.mjs';
 import { attachYjsSignaling, getLanOriginUrls } from './server/yjsSignaling.mjs';
 
-function yjsSignalingPlugin(): Plugin {
+function draftBackendPlugin(getGeminiKey: () => string | undefined): Plugin {
+  const ciprMiddleware = createCiprMiddleware(getGeminiKey);
+
   const registerMiddleware = (
-    middlewares: { use: (path: string, handler: (req: unknown, res: { setHeader: (k: string, v: string) => void; end: (s: string) => void }) => void) => void },
+    middlewares: {
+      use: (
+        path: string,
+        handler: (
+          req: Parameters<typeof ciprMiddleware>[0],
+          res: Parameters<typeof ciprMiddleware>[1],
+          next: () => void
+        ) => void
+      ) => void;
+    },
     httpServer: Parameters<typeof attachYjsSignaling>[0],
     port: number
   ) => {
     attachYjsSignaling(httpServer, '/yjs-signaling');
+
     middlewares.use('/api/network-info', (_req, res) => {
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ lanOrigins: getLanOriginUrls(port) }));
     });
+
+    middlewares.use('/api/agent', (req, res, next) => {
+      void ciprMiddleware(req, res, next);
+    });
   };
 
   return {
-    name: 'draft-yjs-signaling',
+    name: 'draft-backend-services',
     configureServer(server) {
       const port = server.config.server.port ?? 5173;
       registerMiddleware(server.middlewares, server.httpServer, port);
@@ -29,16 +46,26 @@ function yjsSignalingPlugin(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [react(), tailwindcss(), yjsSignalingPlugin()],
-  server: {
-    host: true,
-    port: 5173,
-    strictPort: true,
-  },
-  preview: {
-    host: true,
-    port: 4173,
-    strictPort: true,
-  },
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const getGeminiKey = () =>
+    env.GEMINI_API_KEY ||
+    env.GOOGLE_API_KEY ||
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    undefined;
+
+  return {
+    plugins: [react(), tailwindcss(), draftBackendPlugin(getGeminiKey)],
+    server: {
+      host: true,
+      port: 5173,
+      strictPort: true,
+    },
+    preview: {
+      host: true,
+      port: 4173,
+      strictPort: true,
+    },
+  };
 });

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Hand, Loader2, Maximize, MousePointer2, Play } from 'lucide-react';
+import { CiprIcon } from './CiprIcon';
 import { FileTypeIcon } from './FileTypeIcon';
 import type { DraftNodeKind } from '../types/draft';
 
@@ -7,10 +8,12 @@ export type CanvasToolMode = 'select' | 'pan';
 
 interface CanvasToolbarProps {
   toolMode: CanvasToolMode;
+  ciprOpen: boolean;
   isRunningPipeline: boolean;
   onToolModeChange: (mode: CanvasToolMode) => void;
   onAddNode: (kind: DraftNodeKind) => void;
   onFitView: () => void;
+  onToggleCipr: () => void;
   onRunPipeline: () => void;
 }
 
@@ -22,10 +25,12 @@ interface CanvasToolbarProps {
  */
 export function CanvasToolbar({
   toolMode,
+  ciprOpen,
   isRunningPipeline,
   onToolModeChange,
   onAddNode,
   onFitView,
+  onToggleCipr,
   onRunPipeline,
 }: CanvasToolbarProps) {
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -90,7 +95,7 @@ export function CanvasToolbar({
       role="toolbar"
       aria-label="Canvas tools"
       {...({ focusgroup: 'toolbar wrap' } as Record<string, string>)}
-      className="absolute bottom-3.5 left-1/2 z-20 flex h-10 -translate-x-1/2 items-center gap-1 rounded-[8px] border border-[#3c3c3c] bg-[#2c2c2c] px-1.5 shadow-[0_6px_20px_rgba(0,0,0,0.55)]"
+      className="absolute bottom-3.5 left-1/2 z-20 flex h-10 max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-0.5 rounded-[8px] border border-[#3c3c3c] bg-[#2c2c2c] px-1.5 shadow-[0_6px_20px_rgba(0,0,0,0.55)]"
     >
       {/* Pointer mode group */}
       <div role="group" aria-label="Pointer mode" className="flex items-center gap-0.5">
@@ -119,57 +124,68 @@ export function CanvasToolbar({
       <span role="separator" aria-orientation="vertical" className="mx-0.5 h-4 border-l border-[#424242]" />
 
       {/* Insert frame group */}
-      <div role="group" aria-label="Insert frame" className="flex items-center gap-0.5">
+      <div role="group" aria-label="Insert frame" className="flex shrink-0 items-center gap-0.5">
         <button
           type="button"
           onClick={() => onAddNode('python')}
           title="Add Python file"
-          className="inline-flex min-h-7 items-center gap-1.5 rounded-[5px] px-2 text-[11.5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]"
+          className="inline-flex min-h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] px-2 text-[11.5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]"
         >
-          <FileTypeIcon kind="python" className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Python</span>
+          <FileTypeIcon kind="python" className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden lg:inline">Python</span>
         </button>
         <button
           type="button"
           onClick={() => onAddNode('javascript')}
           title="Add JavaScript file"
-          className="inline-flex min-h-7 items-center gap-1.5 rounded-[5px] px-2 text-[11.5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]"
+          className="inline-flex min-h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] px-2 text-[11.5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]"
         >
-          <FileTypeIcon kind="javascript" className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">JS</span>
+          <FileTypeIcon kind="javascript" className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden lg:inline">JS</span>
         </button>
         <button
           type="button"
           onClick={() => onAddNode('visualizer')}
           title="Add Visual chart/table frame"
-          className="inline-flex min-h-7 items-center gap-1.5 rounded-[5px] px-2 text-[11.5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]"
+          className="inline-flex min-h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] px-2 text-[11.5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]"
         >
-          <FileTypeIcon kind="visualizer" className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">View</span>
+          <FileTypeIcon kind="visualizer" className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden xl:inline">View</span>
         </button>
         <button
           type="button"
           onClick={() => onAddNode('note')}
           title="Add Markdown note"
-          className="inline-flex min-h-7 items-center gap-1.5 rounded-[5px] px-2 text-[11.5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]"
+          className="inline-flex min-h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] px-2 text-[11.5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]"
         >
-          <FileTypeIcon kind="note" className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">Note</span>
+          <FileTypeIcon kind="note" className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden xl:inline">Note</span>
         </button>
       </div>
 
-      <span role="separator" aria-orientation="vertical" className="mx-0.5 h-4 border-l border-[#424242]" />
+      <span role="separator" aria-orientation="vertical" className="mx-0.5 h-4 shrink-0 border-l border-[#424242]" />
 
       {/* Execution and view group */}
-      <div role="group" aria-label="Execution and view" className="flex items-center gap-1">
+      <div role="group" aria-label="Execution and view" className="flex shrink-0 items-center gap-1">
         <button
           type="button"
           onClick={onFitView}
           aria-label="Fit canvas to view"
           title="Fit canvas to view"
-          className="flex min-h-7 min-w-7 items-center justify-center rounded-[5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]"
+          className="flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded-[5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]"
         >
           <Maximize className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          aria-pressed={ciprOpen}
+          onClick={onToggleCipr}
+          aria-label="Ask Cipr AI Agent (Ctrl+I)"
+          title="Ask Cipr AI Agent (Ctrl+I)"
+          className="inline-flex min-h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] px-2 text-[11.5px] font-medium text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff] [&[aria-pressed='true']]:bg-[#3d3d3d] [&[aria-pressed='true']]:text-white"
+        >
+          <CiprIcon className="h-3.5 w-3.5 shrink-0" />
+          <span>Cipr</span>
         </button>
         <button
           type="button"
@@ -178,7 +194,7 @@ export function CanvasToolbar({
             if (!isRunningPipeline) onRunPipeline();
           }}
           title="Run pipeline (Ctrl+Shift+Enter)"
-          className="inline-flex min-h-7 items-center gap-1.5 rounded-[5px] bg-[#0d99ff] px-2.5 text-[11.5px] font-medium text-white outline-none transition hover:bg-[#0b87e3] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white aria-disabled:opacity-55"
+          className="inline-flex min-h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] bg-[#0d99ff] px-2.5 text-[11.5px] font-medium text-white outline-none transition hover:bg-[#0b87e3] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white aria-disabled:opacity-55"
         >
           {isRunningPipeline ? (
             <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />

@@ -16,6 +16,7 @@ import {
 } from '@xyflow/react';
 import { BottomDock, type DockTab } from './components/BottomDock';
 import { CanvasToolbar, type CanvasToolMode } from './components/CanvasToolbar';
+import { CiprPanel } from './components/CiprPanel';
 import { CodeNode } from './components/CodeNode';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
 import { defaultExtensionForKind } from './components/FileTypeIcon';
@@ -29,6 +30,16 @@ import { ShareModal } from './components/ShareModal';
 import { StatusBar } from './components/StatusBar';
 import { DRAFT_TEMPLATES } from './data/templates';
 import {
+  applyCiprActions,
+  askCipr,
+  buildCiprContext,
+  fetchCiprServerStatus,
+  loadByokKey,
+  loadCiprModel,
+  saveByokKey,
+  saveCiprModel,
+} from './engine/ciprClient';
+import {
   executeNode,
   getInstalledPackages,
   getTopologicalOrder,
@@ -39,6 +50,9 @@ import {
 } from './engine/executor';
 import { getOrCreateRoomId, useYjsSync } from './sync/useYjsSync';
 import type {
+  CiprMessage,
+  CiprMode,
+  CiprScope,
   ConsoleLogEntry,
   DraftNodeData,
   DraftNodeKind,
@@ -78,6 +92,19 @@ function DraftCanvas() {
   const [dockTab, setDockTab] = useState<DockTab>('console');
   const [toolMode, setToolMode] = useState<CanvasToolMode>('select');
   const [spaceHeld, setSpaceHeld] = useState(false);
+  const [ciprOpen, setCiprOpen] = useState(false);
+  const [ciprScope, setCiprScope] = useState<CiprScope>('file');
+  const [ciprMode, setCiprMode] = useState<CiprMode>('agent');
+  const [ciprTargetNodeId, setCiprTargetNodeId] = useState<string | null>(null);
+  const [ciprMessages, setCiprMessages] = useState<CiprMessage[]>([]);
+  const [ciprBusy, setCiprBusy] = useState(false);
+  const [ciprHasServerKey, setCiprHasServerKey] = useState(false);
+  const [ciprByokKey, setCiprByokKey] = useState<string>(() => loadByokKey());
+  const [ciprModel, setCiprModel] = useState<string>(() => loadCiprModel());
+  const [ciprDraftPrompt, setCiprDraftPrompt] = useState<string | undefined>(undefined);
+  const [ciprUndoStack, setCiprUndoStack] = useState<
+    Array<{ nodes: Node<DraftNodeData>[]; edges: Edge[] }>
+  >([]);
   const [shareOpen, setShareOpen] = useState(false);
   const [proOpen, setProOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -114,6 +141,12 @@ function DraftCanvas() {
   const activeToolMode: CanvasToolMode = spaceHeld ? 'pan' : toolMode;
 
   useEffect(() => subscribePyodideState(setPyodideState), []);
+
+  useEffect(() => {
+    void fetchCiprServerStatus().then((status) => {
+      setCiprHasServerKey(status.hasServerKey);
+    });
+  }, []);
 
   const appendLog = useCallback((entry: Omit<ConsoleLogEntry, 'id' | 'timestamp'>) => {
     setLogs((prev) => [
@@ -592,6 +625,11 @@ function DraftCanvas() {
         setSidebarOpen((prev) => !prev);
         return;
       }
+      if (mod && e.key.toLowerCase() === 'i') {
+        e.preventDefault();
+        setCiprOpen((prev) => !prev);
+        return;
+      }
       if (mod && e.key === '`') {
         e.preventDefault();
         setDockOpen((prev) => !prev);
@@ -633,6 +671,155 @@ function DraftCanvas() {
     };
   }, [handleRunPipeline]);
 
+  const handleAskCiprFromNode = useCallback(
+    (nodeId: string, preset?: { mode: CiprMode; prompt?: string }) => {
+      setCiprTargetNodeId(nodeId);
+      setCiprScope('file');
+      if (preset?.mode) setCiprMode(preset.mode);
+      if (preset?.prompt) setCiprDraftPrompt(preset.prompt);
+      setCiprOpen(true);
+    },
+    []
+  );
+
+  const ciprContext = useMemo(
+    () => buildCiprContext(ciprScope, ciprTargetNodeId, nodes, edges, executions),
+    [ciprScope, ciprTargetNodeId, nodes, edges, executions]
+  );
+
+  const handleSubmitCipr = useCallback(
+    async (prompt: string) => {
+      const userMsg: CiprMessage = {
+        id: `u-${Date.now()}`,
+        role: 'user',
+        text: prompt,
+        scope: ciprScope,
+        mode: ciprMode,
+        timestamp: nowStamp(),
+      };
+      setCiprMessages((prev) => [...prev, userMsg]);
+      setCiprBusy(true);
+
+      const { payload } = buildCiprContext(ciprScope, ciprTargetNodeId, nodes, edges, executions);
+      const response = await askCipr({
+        prompt,
+        scope: ciprScope,
+        mode: ciprMode,
+        model: ciprModel,
+        context: payload,
+        byokKey: ciprByokKey,
+      });
+
+      setCiprBusy(false);
+
+      if (!response.ok) {
+        setCiprMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now()}`,
+            role: 'assistant',
+            text: response.error,
+            scope: ciprScope,
+            mode: ciprMode,
+            isError: true,
+            needsKey: response.needsKey,
+            timestamp: nowStamp(),
+          },
+        ]);
+        appendLog({
+          sourceTitle: 'Cipr',
+          kind: 'cipr',
+          level: 'error',
+          message: response.error,
+        });
+        return;
+      }
+
+      const anchor =
+        (ciprTargetNodeId ? nodes.find((n) => n.id === ciprTargetNodeId) : undefined) ??
+        nodes.find((n) => n.selected) ??
+        null;
+
+      const applied = applyCiprActions(
+        response.data.actions,
+        ciprMode,
+        nodes,
+        edges,
+        anchor
+      );
+
+      if (applied.badges.length > 0) {
+        setCiprUndoStack((prev) => [
+          ...prev.slice(-9),
+          {
+            nodes: nodes.map((n) => ({ ...n, data: { ...n.data } })),
+            edges: edges.map((e) => ({ ...e })),
+          },
+        ]);
+        replaceWorkspace(applied.nextNodes, applied.nextEdges);
+        appendLog({
+          nodeId: applied.createdNodeIds[0] ?? applied.badges[0]?.nodeId,
+          sourceTitle: 'Cipr',
+          kind: 'cipr',
+          level: 'success',
+          message: `Applied ${applied.badges.length} canvas action${
+            applied.badges.length === 1 ? '' : 's'
+          } (${ciprMode} mode).`,
+        });
+        if (applied.createdNodeIds.length > 0) {
+          requestAnimationFrame(() => fitView({ padding: 0.24, duration: 320 }));
+        }
+      }
+
+      const replyNote =
+        applied.blockedUpdates > 0
+          ? `${response.data.reply}\n\n(Hint mode kept your code read-only and skipped ${applied.blockedUpdates} edit request${applied.blockedUpdates === 1 ? '' : 's'}.)`
+          : response.data.reply;
+
+      setCiprMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          text: replyNote,
+          scope: ciprScope,
+          mode: ciprMode,
+          thought: response.data.thought,
+          badges: applied.badges,
+          timestamp: nowStamp(),
+        },
+      ]);
+    },
+    [
+      ciprScope,
+      ciprMode,
+      ciprTargetNodeId,
+      ciprModel,
+      ciprByokKey,
+      nodes,
+      edges,
+      executions,
+      replaceWorkspace,
+      appendLog,
+      fitView,
+    ]
+  );
+
+  const handleUndoCipr = useCallback(() => {
+    setCiprUndoStack((prev) => {
+      if (prev.length === 0) return prev;
+      const snapshot = prev[prev.length - 1];
+      replaceWorkspace(snapshot.nodes, snapshot.edges);
+      appendLog({
+        sourceTitle: 'Cipr',
+        kind: 'cipr',
+        level: 'info',
+        message: 'Reverted last Cipr canvas change.',
+      });
+      return prev.slice(0, -1);
+    });
+  }, [replaceWorkspace, appendLog]);
+
   const enrichedNodes = useMemo(() => {
     return nodes.map((node) => {
       const { titles } = getUpstreamInfo(node.id, nodes, edges);
@@ -651,6 +838,7 @@ function DraftCanvas() {
             onDeleteNode: handleDeleteNode,
             onDuplicateNode: handleDuplicateNode,
             onExpandNode: (nid: string) => setExpandedNodeId(nid),
+            onAskCipr: handleAskCiprFromNode,
           },
         },
       };
@@ -665,6 +853,7 @@ function DraftCanvas() {
     handleRunNode,
     handleDeleteNode,
     handleDuplicateNode,
+    handleAskCiprFromNode,
   ]);
 
   const styledEdges = useMemo(
@@ -737,6 +926,42 @@ function DraftCanvas() {
         category: 'Tool',
         shortcut: 'H',
         action: () => setToolMode('pan'),
+      },
+      {
+        id: 'toggle-cipr',
+        label: ciprOpen ? 'Hide Cipr AI Agent' : 'Ask Cipr AI Agent',
+        category: 'Cipr',
+        shortcut: 'Ctrl+I',
+        keywords: 'ai gemini assistant fix hint agent',
+        action: () => setCiprOpen((p) => !p),
+      },
+      {
+        id: 'cipr-canvas-mode',
+        label: 'Cipr: Build on Full Canvas',
+        category: 'Cipr',
+        keywords: 'create pipeline architect',
+        action: () => {
+          setCiprScope('canvas');
+          setCiprMode('agent');
+          setCiprOpen(true);
+        },
+      },
+      {
+        id: 'cipr-hint-mode',
+        label: 'Cipr: Study Hint for Active File',
+        category: 'Cipr',
+        keywords: 'tutor explain socratic',
+        action: () => {
+          setCiprScope('file');
+          setCiprMode('hint');
+          setCiprOpen(true);
+        },
+      },
+      {
+        id: 'cipr-undo',
+        label: 'Cipr: Undo Last AI Change',
+        category: 'Cipr',
+        action: handleUndoCipr,
       },
       {
         id: 'toggle-sidebar',
@@ -829,8 +1054,10 @@ function DraftCanvas() {
     nodes,
     sidebarOpen,
     dockOpen,
+    ciprOpen,
     handleRunPipeline,
     handleAddNode,
+    handleUndoCipr,
     handleWarmupPython,
     handleExportProject,
     handleSelectTemplate,
@@ -861,9 +1088,11 @@ function DraftCanvas() {
         peers={peers}
         sidebarOpen={sidebarOpen}
         dockOpen={dockOpen}
+        ciprOpen={ciprOpen}
         statusMessage={statusMessage}
         onToggleSidebar={() => setSidebarOpen((p) => !p)}
         onToggleDock={() => setDockOpen((p) => !p)}
+        onToggleCipr={() => setCiprOpen((p) => !p)}
         onExportProject={handleExportProject}
         onImportProject={handleImportProject}
         onOpenPalette={() => setPaletteOpen(true)}
@@ -938,10 +1167,17 @@ function DraftCanvas() {
 
             <CanvasToolbar
               toolMode={activeToolMode}
+              ciprOpen={ciprOpen}
               isRunningPipeline={isRunningPipeline}
               onToolModeChange={setToolMode}
               onAddNode={handleAddNode}
               onFitView={() => fitView({ padding: 0.2, duration: 280 })}
+              onToggleCipr={() => {
+                if (!ciprOpen) {
+                  setCiprScope('canvas');
+                }
+                setCiprOpen((p) => !p);
+              }}
               onRunPipeline={() => void handleRunPipeline()}
             />
 
@@ -992,6 +1228,36 @@ function DraftCanvas() {
             onRunRepl={handleRunRepl}
           />
         </div>
+
+        <CiprPanel
+          open={ciprOpen}
+          scope={ciprScope}
+          mode={ciprMode}
+          contextSummary={ciprContext.summaryLabel}
+          messages={ciprMessages}
+          busy={ciprBusy}
+          canUndo={ciprUndoStack.length > 0}
+          hasServerKey={ciprHasServerKey}
+          byokKey={ciprByokKey}
+          model={ciprModel}
+          draftPrompt={ciprDraftPrompt}
+          onDraftConsumed={() => setCiprDraftPrompt(undefined)}
+          onScopeChange={setCiprScope}
+          onModeChange={setCiprMode}
+          onSaveKey={(key) => {
+            saveByokKey(key);
+            setCiprByokKey(key.trim());
+          }}
+          onModelChange={(m) => {
+            saveCiprModel(m);
+            setCiprModel(m);
+          }}
+          onSubmitPrompt={(p) => void handleSubmitCipr(p)}
+          onUndo={handleUndoCipr}
+          onClearChat={() => setCiprMessages([])}
+          onFocusNode={handleFocusNode}
+          onClose={() => setCiprOpen(false)}
+        />
       </div>
 
       <StatusBar
@@ -1019,6 +1285,7 @@ function DraftCanvas() {
         onCodeChange={handleCodeChange}
         onTitleChange={handleTitleChange}
         onRunNode={(id) => void handleRunNode(id)}
+        onAskCipr={handleAskCiprFromNode}
       />
 
       <CommandPalette
