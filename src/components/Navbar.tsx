@@ -1,0 +1,198 @@
+import { useRef } from 'react';
+import {
+  Download,
+  PanelBottom,
+  PanelLeft,
+  Search,
+  Upload,
+} from 'lucide-react';
+import type { PeerPresence, UserProfile } from '../types/draft';
+
+interface NavbarProps {
+  roomId: string;
+  myProfile: UserProfile;
+  peers: PeerPresence[];
+  sidebarOpen: boolean;
+  dockOpen: boolean;
+  statusMessage: string | null;
+  onToggleSidebar: () => void;
+  onToggleDock: () => void;
+  onExportProject: () => void;
+  onImportProject: (file: File) => void;
+  onOpenPalette: () => void;
+  onOpenProfile: () => void;
+  onOpenShare: () => void;
+  onOpenPro: () => void;
+}
+
+export function Navbar({
+  roomId,
+  myProfile,
+  peers,
+  sidebarOpen,
+  dockOpen,
+  statusMessage,
+  onToggleSidebar,
+  onToggleDock,
+  onExportProject,
+  onImportProject,
+  onOpenPalette,
+  onOpenProfile,
+  onOpenShare,
+  onOpenPro,
+}: NavbarProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  return (
+    <header className="z-20 flex h-[38px] shrink-0 items-center justify-between gap-2 border-b border-[#2b2b2b] bg-[#181818] px-3">
+      {/* Left: Prominent cropped transparent white Draft logo + room breadcrumb */}
+      <div className="flex min-w-0 items-center gap-2.5">
+        <img
+          src="/draft-logo-white.png"
+          alt="Draft"
+          className="h-[22px] w-auto shrink-0 select-none object-contain"
+        />
+        <span className="hidden select-none text-[#4a4a4a] sm:inline">/</span>
+        <span className="hidden truncate font-mono text-[11.5px] text-[#9d9d9d] sm:inline">
+          {roomId}
+        </span>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json,.draft.json"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) {
+              onImportProject(file);
+              e.target.value = '';
+            }
+          }}
+        />
+
+        <div className="ml-0.5 hidden items-center gap-0.5 lg:flex">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            title="Import .draft.json"
+            aria-label="Import workspace JSON"
+            className="flex h-6 w-6 items-center justify-center rounded-[4px] text-[#858585] transition hover:bg-[#2a2a2a] hover:text-[#e5e5e5]"
+          >
+            <Upload className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onExportProject}
+            title="Export .draft.json"
+            aria-label="Export workspace JSON"
+            className="flex h-6 w-6 items-center justify-center rounded-[4px] text-[#858585] transition hover:bg-[#2a2a2a] hover:text-[#e5e5e5]"
+          >
+            <Download className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Center: vscode.dev Command Center */}
+      <button
+        type="button"
+        onClick={onOpenPalette}
+        className="flex h-[24px] w-[190px] min-w-0 items-center justify-between gap-2 rounded-[5px] border border-[#383838] bg-[#242424] px-2.5 text-[11.5px] text-[#9d9d9d] transition hover:border-[#4f4f4f] hover:bg-[#2a2a2a] hover:text-[#d4d4d4] sm:w-[280px] md:w-[360px]"
+        title="Search or run command (Ctrl+K)"
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          <Search className="h-3 w-3 shrink-0 text-[#7a7a7a]" aria-hidden="true" />
+          <span className="truncate">
+            {statusMessage ? statusMessage : `${roomId} — Search or run command`}
+          </span>
+        </span>
+        <kbd className="hidden shrink-0 font-mono text-[10px] text-[#7a7a7a] sm:inline">
+          Ctrl+K
+        </kbd>
+      </button>
+
+      {/* Right: Layout Toggles, Avatar Stack, Plans, Share (opens ShareModal) */}
+      <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            title="Toggle Sidebar (Ctrl+B)"
+            aria-label="Toggle Sidebar"
+            aria-pressed={sidebarOpen}
+            className={`flex h-6 w-6 items-center justify-center rounded-[4px] transition ${
+              sidebarOpen
+                ? 'bg-[#2c2c2c] text-[#e5e5e5]'
+                : 'text-[#858585] hover:bg-[#2a2a2a] hover:text-[#d4d4d4]'
+            }`}
+          >
+            <PanelLeft className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleDock}
+            title="Toggle Panel (Ctrl+`)"
+            aria-label="Toggle Panel"
+            aria-pressed={dockOpen}
+            className={`flex h-6 w-6 items-center justify-center rounded-[4px] transition ${
+              dockOpen
+                ? 'bg-[#2c2c2c] text-[#e5e5e5]'
+                : 'text-[#858585] hover:bg-[#2a2a2a] hover:text-[#d4d4d4]'
+            }`}
+          >
+            <PanelBottom className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <span className="h-3.5 border-l border-[#2e2e2e]" aria-hidden="true" />
+
+        <button
+          type="button"
+          onClick={onOpenProfile}
+          className="inline-flex h-6 items-center gap-1 rounded-[4px] px-1 transition hover:bg-[#2a2a2a]"
+          title={`Signed in as ${myProfile.name} (${peers.length + 1} in room)`}
+          aria-label="Open collaborator profile"
+        >
+          <span className="flex -space-x-1.5">
+            <span
+              className="flex h-[20px] w-[20px] items-center justify-center rounded-full text-[10px] font-semibold text-white ring-[1.5px] ring-[#181818]"
+              style={{ backgroundColor: myProfile.color }}
+            >
+              {(myProfile.name[0] || 'U').toUpperCase()}
+            </span>
+            {peers.slice(0, 2).map((peer) => (
+              <span
+                key={peer.clientId}
+                className="flex h-[20px] w-[20px] items-center justify-center rounded-full text-[10px] font-semibold text-white ring-[1.5px] ring-[#181818]"
+                style={{ backgroundColor: peer.color }}
+              >
+                {(peer.name[0] || 'P').toUpperCase()}
+              </span>
+            ))}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenPro}
+          className="hidden h-6 items-center rounded-[4px] px-2 text-[11.5px] font-medium text-[#9d9d9d] transition hover:bg-[#2a2a2a] hover:text-white md:inline-flex"
+        >
+          Plans
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenShare}
+          className="inline-flex h-[24px] items-center gap-1.5 rounded-[4px] bg-[#0d99ff] px-2.5 text-[11.5px] font-medium text-white transition hover:bg-[#0b87e3]"
+        >
+          <span>Share</span>
+          {peers.length > 0 && (
+            <span className="rounded bg-white/20 px-1 text-[10px] tabular-nums">
+              {peers.length + 1}
+            </span>
+          )}
+        </button>
+      </div>
+    </header>
+  );
+}
