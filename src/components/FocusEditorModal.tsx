@@ -4,7 +4,7 @@ import type { Node } from '@xyflow/react';
 import { ChevronRight, Loader2, Play, X } from 'lucide-react';
 import { CiprIcon } from './CiprIcon';
 import { CopyActionButton } from './CopyActionButton';
-import { FileTypeIcon, splitFilePath } from './FileTypeIcon';
+import { FileTypeIcon, getMonacoLanguage, splitFilePath } from './FileTypeIcon';
 import { ModalDialog } from './ModalDialog';
 import { isVisualOutputSpec, VisualPreview } from './VisualPreview';
 import type { CiprMode, DraftNodeData, ExecutionResult } from '../types/draft';
@@ -54,6 +54,7 @@ export function FocusEditorModal({
   if (!node) return null;
 
   const isPython = node.data.kind === 'python';
+  const monacoLanguage = getMonacoLanguage(node.data.kind, node.data.title);
   const isRunning = execution?.status === 'running';
   const visualSpec =
     execution?.status === 'success' && isVisualOutputSpec(execution.value)
@@ -176,7 +177,7 @@ export function FocusEditorModal({
             <div className="min-h-0 flex-1">
             <Editor
               height="100%"
-              language={isPython ? 'python' : 'javascript'}
+              language={monacoLanguage}
               theme="vs-dark"
               value={node.data.code}
               onChange={(val) => onCodeChange(node.id, val ?? '')}

@@ -30,6 +30,9 @@ Students, study groups, and classrooms face the same friction every day:
   - **Output**: Timestamped execution stream across all frames, packages, and system events (click any frame tag to jump to it on the canvas).
   - **Data Inspector**: Structured JSON cards showing exact payloads flowing across wires.
   - **Debug Console (REPL)**: Evaluate live JavaScript or Python expressions with `↑`/`↓` command history.
+- **Multi-Language Support (10 Frame Types)**: Write and run **Python** (Pyodide WASM + `micropip`), **JavaScript** (Web Workers), **HTML / CSS** (live bundled **Web View**), **C / C++** (GCC 13.2), **C#** (Mono 6.12), **Java** (OpenJDK 21), **Visualizer** SVG views, and **Markdown** notes.
+- **Live Web View (`WebPreviewPanel`)**: Automatically bundles workspace `HTML`, `CSS`, and `JS` frames into a sandboxed live `<iframe srcDoc>` preview (isolated without `allow-same-origin`) with Desktop/Tablet/Mobile viewport toggles, reload, Open in New Tab, and live console forwarding to `OUTPUT`.
+- **Direct GitHub Source Control (Fork · Pull · Atomic Push)**: Native `GitBranch` Activity Bar tab supporting public repo Pull (zero token), GitHub PAT authentication (`localStorage` only), **Direct Fork & Open**, branch switching, live `M` / `A` / `D` tracking with inline diffs, and atomic multi-file commits via GitHub's Git Data API (with optional `.draft-canvas.json` layout sync).
 - **Cipr Spatial AI Agent (Gemini 3.8 Flash / 3.5 Flash-Lite via `@google/genai`)**:
   - **3 Context Scopes**: **`File`** (active frame + immediate upstream input), **`Pipeline`** (entire wire-connected chain), and **`Canvas`** (full workspace graph).
   - **2 Permission Modes**: **`Agent`** (applies structured JSON `UPDATE_NODE_CODE`, `CREATE_NODE`, and `CONNECT_NODES` actions live into Yjs with 1-click **Undo**) and **`Hint`** (read-only Socratic study tutor that blocks code rewrites and drops `HINT_*.md` notes).
@@ -60,6 +63,9 @@ Students, study groups, and classrooms face the same friction every day:
 | Code Editor | Monaco Editor (`@monaco-editor/react`) | Syntax highlighting, breadcrumbs, `Ctrl+Enter` run, Focus Split-Editor |
 | Python Runtime | Pyodide (WASM) + `micropip` | Zero-server Python execution & PyPI package installation |
 | JS & Visualizer Runtime | Sandboxed Web Workers + React SVG | Isolated JS execution (5s timeout) & XSS-safe charts/plots/tables |
+| Compiled Languages | `/api/compile` (`server/compilerProxy.mjs` + `api/compile.mjs`) | Real GCC 13 C/C++, OpenJDK 21 Java, and Mono 6.12 C# execution via Wandbox |
+| Live Web View | Sandboxed `<iframe srcDoc>` bundler (`webBundler.ts`) | Real-time HTML + CSS + JS preview with viewport switcher & console bridge |
+| Source Control | GitHub REST & Git Data API (`githubClient.ts`) | Direct Fork, Pull, Branch Switch, inline diffs & atomic multi-file Push |
 | AI Spatial Agent | **Cipr** — `@google/genai` (Gemini 3.8 Flash / 3.5 Flash-Lite) + `/api/agent` + BYOK | Scoped context (`File` / `Pipeline` / `Canvas`), `Agent` vs `Hint` modes, structured Yjs actions |
 | Multiplayer & Offline | Yjs CRDT + `y-webrtc` + `y-indexeddb` + `ws` | Built-in `/yjs-signaling` relay, P2P live cursors & local-first offline persistence |
 

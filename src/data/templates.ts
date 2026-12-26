@@ -117,6 +117,257 @@ return {
     ],
   },
   {
+    id: 'web-study-app',
+    name: 'Interactive Web App (HTML/CSS/JS)',
+    description: 'Build a live Student Focus Timer & Task Card with instant bundled Web View preview.',
+    difficulty: 'Beginner',
+    tags: ['HTML', 'CSS', 'JS', 'Web View'],
+    nodes: [
+      {
+        id: 'html-web-1',
+        type: 'codeNode',
+        position: { x: 40, y: 60 },
+        data: {
+          kind: 'html',
+          title: 'web/index.html',
+          code: `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Study Focus Timer</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <span class="badge">DRAFT WEB VIEW</span>
+    <h1>Focus Sprint</h1>
+    <div id="clock" class="clock">25:00</div>
+    <div class="actions">
+      <button id="toggleBtn" class="primary" type="button">Start</button>
+      <button id="resetBtn" class="ghost" type="button">Reset</button>
+    </div>
+    <p id="status" class="status">Ready to study.</p>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>`,
+        },
+      },
+      {
+        id: 'css-web-1',
+        type: 'codeNode',
+        position: { x: 540, y: 60 },
+        data: {
+          kind: 'css',
+          title: 'web/styles.css',
+          code: `* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+  background: radial-gradient(circle at top, #172554, #090d16 70%);
+  color: #f8fafc;
+}
+.shell {
+  width: min(92vw, 340px);
+  padding: 28px 24px;
+  border-radius: 16px;
+  text-align: center;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+.badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+h1 { margin: 14px 0 6px; font-size: 20px; font-weight: 600; }
+.clock {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 52px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 12px 0 20px;
+  color: #ffffff;
+}
+.actions { display: flex; gap: 10px; justify-content: center; }
+button {
+  padding: 10px 18px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform 0.1s ease, opacity 0.15s ease;
+}
+button:active { transform: scale(0.97); }
+.primary { background: #0d99ff; color: #fff; }
+.ghost { background: #1e293b; color: #cbd5e1; border-color: #334155; }
+.status { margin: 16px 0 0; font-size: 12px; color: #94a3b8; }`,
+        },
+      },
+      {
+        id: 'js-web-1',
+        type: 'codeNode',
+        position: { x: 1040, y: 60 },
+        data: {
+          kind: 'javascript',
+          title: 'web/app.js',
+          code: `let seconds = 25 * 60;
+let timer = null;
+
+const clockEl = document.getElementById('clock');
+const statusEl = document.getElementById('status');
+const toggleBtn = document.getElementById('toggleBtn');
+const resetBtn = document.getElementById('resetBtn');
+
+function render() {
+  const m = String(Math.floor(seconds / 60)).padStart(2, '0');
+  const s = String(seconds % 60).padStart(2, '0');
+  clockEl.textContent = m + ':' + s;
+}
+
+toggleBtn.addEventListener('click', () => {
+  if (timer) {
+    clearInterval(timer);
+    timer = null;
+    toggleBtn.textContent = 'Resume';
+    statusEl.textContent = 'Paused.';
+    console.log('Timer paused at', clockEl.textContent);
+  } else {
+    toggleBtn.textContent = 'Pause';
+    statusEl.textContent = 'Deep focus active...';
+    console.log('Focus sprint started');
+    timer = setInterval(() => {
+      if (seconds > 0) {
+        seconds -= 1;
+        render();
+      } else {
+        clearInterval(timer);
+        timer = null;
+        statusEl.textContent = 'Sprint complete!';
+      }
+    }, 1000);
+  }
+});
+
+resetBtn.addEventListener('click', () => {
+  clearInterval(timer);
+  timer = null;
+  seconds = 25 * 60;
+  toggleBtn.textContent = 'Start';
+  statusEl.textContent = 'Ready to study.';
+  render();
+});
+
+render();
+console.log('Study Focus Timer loaded');`,
+        },
+      },
+    ],
+    edges: [
+      { id: 'e-css-html', source: 'css-web-1', target: 'html-web-1' },
+      { id: 'e-js-html', source: 'js-web-1', target: 'html-web-1' },
+    ],
+  },
+  {
+    id: 'multi-lang-systems',
+    name: 'Systems Lab (C++ / Java / C#)',
+    description: 'Compile and run real C++, C, Java, and C# code frames side-by-side.',
+    difficulty: 'Intermediate',
+    tags: ['C++', 'Java', 'C#'],
+    nodes: [
+      {
+        id: 'note-sys',
+        type: 'noteNode',
+        position: { x: 40, y: 24 },
+        data: {
+          kind: 'note',
+          title: 'README.md',
+          code: `# Multi-Language Systems Lab
+- Click **Run** on any frame to compile and execute via \`/api/compile\`.
+- Print JSON on the last line of stdout to pass structured data downstream!`,
+        },
+      },
+      {
+        id: 'cpp-1',
+        type: 'codeNode',
+        position: { x: 40, y: 240 },
+        data: {
+          kind: 'cpp',
+          title: 'systems/stats.cpp',
+          code: `#include <iostream>
+#include <vector>
+#include <numeric>
+#include <algorithm>
+
+int main() {
+    std::vector<int> scores = {88, 92, 95, 84, 91};
+    double avg = std::accumulate(scores.begin(), scores.end(), 0.0) / scores.size();
+    int peak = *std::max_element(scores.begin(), scores.end());
+    std::cout << "C++ GCC 13 | Peak: " << peak << " | Avg: " << avg << std::endl;
+    std::cout << "{\\"avg\\":" << avg << ",\\"peak\\":" << peak << ",\\"count\\":" << scores.size() << "}" << std::endl;
+    return 0;
+}`,
+        },
+      },
+      {
+        id: 'java-1',
+        type: 'codeNode',
+        position: { x: 540, y: 240 },
+        data: {
+          kind: 'java',
+          title: 'systems/Greeter.java',
+          code: `public class Greeter {
+    public static void main(String[] args) {
+        int[] fib = new int[8];
+        fib[0] = 0;
+        fib[1] = 1;
+        for (int i = 2; i < fib.length; i++) {
+            fib[i] = fib[i - 1] + fib[i - 2];
+        }
+        System.out.print("Java 21 Fibonacci: ");
+        for (int n : fib) {
+            System.out.print(n + " ");
+        }
+        System.out.println();
+    }
+}`,
+        },
+      },
+      {
+        id: 'cs-1',
+        type: 'codeNode',
+        position: { x: 1040, y: 240 },
+        data: {
+          kind: 'csharp',
+          title: 'systems/Calculator.cs',
+          code: `using System;
+
+public class Calculator {
+    public static void Main() {
+        int[] values = { 12, 24, 36, 48 };
+        int total = 0;
+        foreach (var v in values) total += v;
+        Console.WriteLine($"C# (Mono 6.12) Total: {total}");
+    }
+}`,
+        },
+      },
+    ],
+    edges: [],
+  },
+  {
     id: 'peer-study-debug',
     name: 'Two-Sum Test Runner',
     description: 'Collaborative algorithm session with a live test-suite table view.',

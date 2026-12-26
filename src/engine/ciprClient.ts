@@ -273,7 +273,7 @@ async function directGeminiFallback(params: {
                     type: { type: 'STRING', enum: ['UPDATE_NODE_CODE', 'CREATE_NODE', 'CONNECT_NODES'] },
                     nodeId: { type: 'STRING' },
                     tempId: { type: 'STRING' },
-                    kind: { type: 'STRING', enum: ['python', 'javascript', 'visualizer', 'note'] },
+                    kind: { type: 'STRING', enum: ['python', 'javascript', 'html', 'css', 'cpp', 'c', 'csharp', 'java', 'visualizer', 'note'] },
                     title: { type: 'STRING' },
                     code: { type: 'STRING' },
                     sourceId: { type: 'STRING' },
@@ -429,8 +429,20 @@ export function applyCiprActions(
         kind: 'updated',
       });
     } else if (action.type === 'CREATE_NODE') {
+      const validKinds: DraftNodeKind[] = [
+        'python',
+        'javascript',
+        'html',
+        'css',
+        'cpp',
+        'c',
+        'csharp',
+        'java',
+        'visualizer',
+        'note',
+      ];
       const kind: DraftNodeKind =
-        action.kind && ['python', 'javascript', 'visualizer', 'note'].includes(action.kind)
+        action.kind && validKinds.includes(action.kind)
           ? action.kind
           : mode === 'hint'
           ? 'note'

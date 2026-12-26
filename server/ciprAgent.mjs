@@ -48,7 +48,7 @@ export const CIPR_RESPONSE_SCHEMA = {
           },
           kind: {
             type: Type.STRING,
-            enum: ['python', 'javascript', 'visualizer', 'note'],
+            enum: ['python', 'javascript', 'html', 'css', 'cpp', 'c', 'csharp', 'java', 'visualizer', 'note'],
             description: 'Frame type (required for CREATE_NODE).',
           },
           title: {
@@ -102,6 +102,12 @@ DRAFT RUNTIME CONVENTIONS:
   * Run in an isolated Web Worker (5s timeout).
   * Upstream data arrives in \`input\` and \`inputs\`.
   * To pass data downstream, use \`return <value>;\`.
+- Web project frames (kind="html" path="web/*.html", kind="css" path="web/*.css", kind="javascript" path="web/*.js"):
+  * Draft automatically bundles HTML + CSS + JS frames into a live sandboxed Web View preview!
+  * Reference local stylesheets/scripts cleanly (e.g. href="styles.css", src="app.js") — Draft inlines them automatically.
+- Compiled systems frames (kind="cpp" systems/*.cpp, kind="c" systems/*.c, kind="csharp" systems/*.cs, kind="java" systems/*.java):
+  * Compiled and executed remotely via Wandbox (GCC 13 C/C++, OpenJDK 21 Java, Mono 6.12 C#).
+  * Upstream data arrives on stdin; printing JSON on the last stdout line passes structured data downstream.
 - Visualizer frames (kind="visualizer", path="views/*.view.js"):
   * Run JavaScript and return a structured \`__visual\` object rendered as pure SVG/HTML:
     - Bar chart: { "__visual": "bar", "title": "...", "subtitle": "...", "metrics": [{"label":"...","value":"..."}], "bars": [{"label":"...","value":42,"color":"#0d99ff"}] }

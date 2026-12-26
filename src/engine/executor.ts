@@ -1,5 +1,6 @@
 import type { Edge, Node } from '@xyflow/react';
-import type { DraftNodeData, ExecutionResult, PyodideState } from '../types/draft';
+import { isCompiledKind } from '../components/FileTypeIcon';
+import type { CompiledNodeKind, DraftNodeData, ExecutionResult, PyodideState } from '../types/draft';
 
 interface PyodideInterface {
   runPythonAsync: (code: string) => Promise<unknown>;
@@ -339,6 +340,152 @@ export async function runReplCommand(
   }
 }
 
+const WANDBOX_MAP: Record<CompiledNodeKind, { compiler: string; compilerOptionRaw: string }> = {
+  c: { compiler: 'gcc-13.2.0-c', compilerOptionRaw: '-O2' },
+  cpp: { compiler: 'gcc-13.2.0', compilerOptionRaw: '-O2\n-std=c++20' },
+  csharp: { compiler: 'mono-6.12.0.199', compilerOptionRaw: '' },
+  java: { compiler: 'openjdk-jdk-21+35', compilerOptionRaw: '' },
+};
+
+function parseTrailingJson(stdout: string): unknown {
+  const lines = stdout
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return undefined;
+  const last = lines[lines.length - 1];
+  if (
+    (last.startsWith('{') && last.endsWith('}')) ||
+    (last.startsWith('[') && last.endsWith(']'))
+  ) {
+    try {
+      return JSON.parse(last);
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+export async function runCompiledLanguage(
+  kind: CompiledNodeKind,
+  code: string,
+  filename: string,
+  input: unknown,
+  onStatus?: (msg: string) => void
+): Promise<ExecutionResult> {
+  const start = performance.now();
+  const stdin =
+    input === null || input === undefined
+      ? ''
+      : typeof input === 'string'
+      ? input
+      : JSON.stringify(input);
+
+  onStatus?.(`Compiling ${kind.toUpperCase()}...`);
+
+  try {
+    const res = await fetch('/api/compile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, code, filename, stdin }),
+    });
+
+    if (res.status === 404) {
+      // Static-host fallback directly to Wandbox compile API
+      const rt = WANDBOX_MAP[kind];
+      const preparedCode =
+        kind === 'java'
+          ? code.replace(
+              /\bpublic(\s+(?:final\s+|abstract\s+)?class\s+[A-Za-z_][A-Za-z0-9_]*)/,
+              '$1'
+            )
+          : code;
+      const wPayload: Record<string, string> = {
+        compiler: rt.compiler,
+        code: preparedCode,
+        stdin,
+      };
+      if (rt.compilerOptionRaw) {
+        wPayload['compiler-option-raw'] = rt.compilerOptionRaw;
+      }
+      const wRes = await fetch('https://wandbox.org/api/compile.json', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(wPayload),
+      });
+      if (!wRes.ok) {
+        return {
+          status: 'error',
+          stdout: '',
+          error: `Compiler returned HTTP ${wRes.status}`,
+          durationMs: Math.round(performance.now() - start),
+        };
+      }
+      const wData = (await wRes.json()) as {
+        status?: string;
+        compiler_output?: string;
+        compiler_error?: string;
+        compiler_message?: string;
+        program_output?: string;
+        program_error?: string;
+      };
+      const durationMs = Math.round(performance.now() - start);
+      const parsedExit = Number.parseInt(String(wData.status ?? '0'), 10);
+      const exitCode = Number.isNaN(parsedExit) ? 1 : parsedExit;
+      const stdout = [wData.compiler_output, wData.program_output]
+        .filter(Boolean)
+        .join('\n')
+        .trimEnd();
+      const stderr = [wData.compiler_error || wData.compiler_message, wData.program_error]
+        .filter(Boolean)
+        .join('\n')
+        .trimEnd();
+      if (exitCode !== 0) {
+        return {
+          status: 'error',
+          stdout,
+          error: stderr || `Exited with code ${exitCode}`,
+          durationMs,
+        };
+      }
+      return { status: 'success', stdout, value: parseTrailingJson(stdout), durationMs };
+    }
+
+    const body = (await res.json()) as {
+      ok?: boolean;
+      stdout?: string;
+      stderr?: string;
+      error?: string;
+      exitCode?: number;
+    };
+    const durationMs = Math.round(performance.now() - start);
+    if (!body.ok) {
+      return {
+        status: 'error',
+        stdout: body.stdout || '',
+        error: body.stderr || body.error || `Exited with code ${body.exitCode ?? 1}`,
+        durationMs,
+      };
+    }
+
+    const stdout = body.stdout || '';
+    return {
+      status: 'success',
+      stdout,
+      value: parseTrailingJson(stdout),
+      durationMs,
+    };
+  } catch (err) {
+    return {
+      status: 'error',
+      stdout: '',
+      error: err instanceof Error ? err.message : String(err),
+      durationMs: Math.round(performance.now() - start),
+    };
+  }
+}
+
 export async function executeNode(
   node: Node<DraftNodeData>,
   upstreamValues: unknown[],
@@ -356,6 +503,17 @@ export async function executeNode(
   }
   if (node.data.kind === 'javascript' || node.data.kind === 'visualizer') {
     return runJavaScript(node.data.code, primaryInput, upstreamValues, false);
+  }
+  if (isCompiledKind(node.data.kind)) {
+    return runCompiledLanguage(node.data.kind, node.data.code, node.data.title, primaryInput, onStatus);
+  }
+  if (node.data.kind === 'html' || node.data.kind === 'css') {
+    return {
+      status: 'success',
+      stdout: 'Updated in Live Web View',
+      value: node.data.code,
+      durationMs: 0,
+    };
   }
   return { status: 'idle', stdout: '' };
 }

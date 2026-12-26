@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import {
   Download,
+  Globe,
   PanelBottom,
   PanelLeft,
   Search,
@@ -16,10 +17,13 @@ interface NavbarProps {
   sidebarOpen: boolean;
   dockOpen: boolean;
   ciprOpen: boolean;
+  previewOpen: boolean;
+  hasWebFiles: boolean;
   statusMessage: string | null;
   onToggleSidebar: () => void;
   onToggleDock: () => void;
   onToggleCipr: () => void;
+  onTogglePreview: () => void;
   onExportProject: () => void;
   onImportProject: (file: File) => void;
   onOpenPalette: () => void;
@@ -35,10 +39,13 @@ export function Navbar({
   sidebarOpen,
   dockOpen,
   ciprOpen,
+  previewOpen,
+  hasWebFiles,
   statusMessage,
   onToggleSidebar,
   onToggleDock,
   onToggleCipr,
+  onTogglePreview,
   onExportProject,
   onImportProject,
   onOpenPalette,
@@ -146,6 +153,24 @@ export function Navbar({
             }`}
           >
             <PanelBottom className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onTogglePreview}
+            title="Toggle Live Web View"
+            aria-label="Toggle Live Web View"
+            aria-pressed={previewOpen}
+            className={`relative inline-flex h-6 items-center gap-1 rounded-[4px] px-1.5 text-[11px] font-medium transition ${
+              previewOpen
+                ? 'bg-[#2c2c2c] text-[#4ec9b0]'
+                : 'text-[#9d9d9d] hover:bg-[#2a2a2a] hover:text-[#e5e5e5]'
+            }`}
+          >
+            <Globe className="h-3.5 w-3.5" />
+            <span className="hidden lg:inline">Web</span>
+            {hasWebFiles && !previewOpen && (
+              <span className="h-1.5 w-1.5 rounded-full bg-[#4ec9b0]" />
+            )}
           </button>
           <button
             type="button"

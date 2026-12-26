@@ -19,7 +19,7 @@ import { CanvasToolbar, type CanvasToolMode } from './components/CanvasToolbar';
 import { CiprPanel } from './components/CiprPanel';
 import { CodeNode } from './components/CodeNode';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
-import { defaultExtensionForKind } from './components/FileTypeIcon';
+import { LANGUAGE_META, LANGUAGE_META_MAP } from './components/FileTypeIcon';
 import { FocusEditorModal } from './components/FocusEditorModal';
 import { IdeSidebar, type SidebarTab } from './components/IdeSidebar';
 import { Navbar } from './components/Navbar';
@@ -28,6 +28,7 @@ import { ProfileModal } from './components/ProfileModal';
 import { ProModal } from './components/ProModal';
 import { ShareModal } from './components/ShareModal';
 import { StatusBar } from './components/StatusBar';
+import { WebPreviewPanel } from './components/WebPreviewPanel';
 import { DRAFT_TEMPLATES } from './data/templates';
 import {
   applyCiprActions,
@@ -48,6 +49,19 @@ import {
   subscribePyodideState,
   warmupPython,
 } from './engine/executor';
+import {
+  computeGitChanges,
+  forkGithubRepo,
+  loadGithubToken,
+  loadSavedRepoLink,
+  parseGithubRepo,
+  pullGithubRepo,
+  pushGithubCommit,
+  saveGithubToken,
+  saveRepoLink,
+  verifyGithubToken,
+} from './engine/githubClient';
+import { hasWebProjectFiles } from './engine/webBundler';
 import { getOrCreateRoomId, useYjsSync } from './sync/useYjsSync';
 import type {
   CiprMessage,
@@ -58,6 +72,8 @@ import type {
   DraftNodeKind,
   DraftProjectFile,
   ExecutionResult,
+  GithubRepoLink,
+  GithubUser,
   PyodideState,
 } from './types/draft';
 
@@ -92,7 +108,11 @@ function DraftCanvas() {
   const [dockTab, setDockTab] = useState<DockTab>('console');
   const [toolMode, setToolMode] = useState<CanvasToolMode>('select');
   const [spaceHeld, setSpaceHeld] = useState(false);
-  const [ciprOpen, setCiprOpen] = useState(false);
+  const [rightPane, setRightPane] = useState<'none' | 'cipr' | 'preview'>('none');
+  const ciprOpen = rightPane === 'cipr';
+  const previewOpen = rightPane === 'preview';
+  const [previewRefreshTick, setPreviewRefreshTick] = useState(0);
+  const [previewHtmlId, setPreviewHtmlId] = useState<string | null>(null);
   const [ciprScope, setCiprScope] = useState<CiprScope>('file');
   const [ciprMode, setCiprMode] = useState<CiprMode>('agent');
   const [ciprTargetNodeId, setCiprTargetNodeId] = useState<string | null>(null);
@@ -105,6 +125,13 @@ function DraftCanvas() {
   const [ciprUndoStack, setCiprUndoStack] = useState<
     Array<{ nodes: Node<DraftNodeData>[]; edges: Edge[] }>
   >([]);
+  const [githubToken, setGithubToken] = useState<string>(() => loadGithubToken());
+  const [githubUser, setGithubUser] = useState<GithubUser | null>(null);
+  const [githubRepo, setGithubRepo] = useState<GithubRepoLink | null>(() => loadSavedRepoLink(roomId));
+  const [githubBranches, setGithubBranches] = useState<string[]>(() =>
+    loadSavedRepoLink(roomId)?.branch ? [loadSavedRepoLink(roomId)!.branch] : []
+  );
+  const [githubBusy, setGithubBusy] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [proOpen, setProOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -147,6 +174,28 @@ function DraftCanvas() {
       setCiprHasServerKey(status.hasServerKey);
     });
   }, []);
+
+  useEffect(() => {
+    if (!githubToken.trim()) {
+      setGithubUser(null);
+      return;
+    }
+    void verifyGithubToken(githubToken)
+      .then((user) => setGithubUser(user))
+      .catch(() => setGithubUser(null));
+  }, [githubToken]);
+
+  useEffect(() => {
+    const saved = loadSavedRepoLink(roomId);
+    setGithubRepo(saved);
+    setGithubBranches(saved ? [saved.branch] : []);
+  }, [roomId]);
+
+  const hasWebFiles = useMemo(() => hasWebProjectFiles(nodes), [nodes]);
+  const githubChanges = useMemo(
+    () => (githubRepo ? computeGitChanges(nodes, githubRepo.baseline) : []),
+    [nodes, githubRepo]
+  );
 
   const appendLog = useCallback((entry: Omit<ConsoleLogEntry, 'id' | 'timestamp'>) => {
     setLogs((prev) => [
@@ -300,6 +349,12 @@ function DraftCanvas() {
         [id]: { status: 'running', stdout: '' },
       }));
 
+      if (target.data.kind === 'html' || target.data.kind === 'css') {
+        if (target.data.kind === 'html') setPreviewHtmlId(id);
+        setRightPane('preview');
+        setPreviewRefreshTick((t) => t + 1);
+      }
+
       const result = await executeNode(target, values, (msg) => setStatusMessage(msg));
       setStatusMessage(null);
 
@@ -388,48 +443,30 @@ function DraftCanvas() {
       const id = `${kind}-${Date.now().toString(36)}`;
       const count = nodes.filter((n) => n.data.kind === kind).length + 1;
       const offset = (nodes.length % 5) * 36;
-      const ext = defaultExtensionForKind(kind);
+      const meta = LANGUAGE_META_MAP[kind];
 
-      const baseName =
-        kind === 'python'
-          ? 'script'
-          : kind === 'javascript'
-          ? 'module'
-          : kind === 'visualizer'
-          ? 'chart'
-          : 'NOTES';
-
-      const defaultFolder =
-        folder !== null
-          ? folder
-          : kind === 'visualizer'
-          ? 'views'
-          : kind === 'note'
-          ? ''
-          : 'pipelines';
-
+      const defaultFolder = folder !== null ? folder : meta.defaultFolder;
+      const fileStem =
+        count === 1 && (kind === 'html' || kind === 'css' || kind === 'java' || kind === 'csharp')
+          ? meta.baseName
+          : `${meta.baseName}_${count}`;
       const title = defaultFolder
-        ? `${defaultFolder}/${baseName}_${count}${ext}`
-        : `${baseName}_${count}${ext}`;
-
-      const starterCode =
-        kind === 'python'
-          ? `# Python (Pyodide WASM)\nprint("Ready")\nresult = {"input": input_data}`
-          : kind === 'javascript'
-          ? `// JavaScript (Web Worker)\nconsole.log("input:", input);\nreturn { ok: true, input };`
-          : kind === 'visualizer'
-          ? `// Return __visual: 'bar' | 'plot' | 'table'\nreturn {\n  __visual: 'bar',\n  title: 'Metrics',\n  bars: [\n    { label: 'Q1', value: 72 },\n    { label: 'Q2', value: 88 },\n    { label: 'Q3', value: 94 },\n  ],\n};`
-          : `# Notes\n- Double-click to edit markdown\n- Use \`inline code\` and **bold**`;
+        ? `${defaultFolder}/${fileStem}${meta.extension}`
+        : `${fileStem}${meta.extension}`;
 
       const newNode: Node<DraftNodeData> = {
         id,
         type: kind === 'note' ? 'noteNode' : 'codeNode',
         position: { x: 140 + offset, y: 120 + offset },
-        data: { kind, title, code: starterCode },
+        data: { kind, title, code: meta.starterCode },
       };
 
       setYNodes((prev) => [...prev, newNode]);
       setToolMode('select');
+      if (kind === 'html' || kind === 'css') {
+        if (kind === 'html') setPreviewHtmlId(id);
+        setRightPane('preview');
+      }
       appendLog({
         nodeId: id,
         sourceTitle: 'Canvas',
@@ -523,6 +560,10 @@ function DraftCanvas() {
       setExecutions({});
       setExpandedNodeId(null);
       loadTemplate(templateId);
+      if (tpl && tpl.nodes.some((n) => n.data.kind === 'html' || n.data.kind === 'css')) {
+        setRightPane('preview');
+        setPreviewRefreshTick((t) => t + 1);
+      }
       if (tpl) {
         appendLog({
           sourceTitle: 'Template',
@@ -535,6 +576,197 @@ function DraftCanvas() {
     },
     [loadTemplate, appendLog, fitView]
   );
+
+  const handleSaveGithubToken = useCallback(
+    async (token: string) => {
+      const cleaned = token.trim();
+      saveGithubToken(cleaned);
+      setGithubToken(cleaned);
+      if (!cleaned) {
+        setGithubUser(null);
+        return;
+      }
+      const user = await verifyGithubToken(cleaned);
+      setGithubUser(user);
+      appendLog({
+        sourceTitle: 'GitHub',
+        kind: 'git',
+        level: 'success',
+        message: `Authenticated as @${user.login}.`,
+      });
+    },
+    [appendLog]
+  );
+
+  const handleOpenGithubRepo = useCallback(
+    async (rawInput: string) => {
+      const parsed = parseGithubRepo(rawInput);
+      if (!parsed) throw new Error('Enter a valid GitHub repo (owner/repo or full URL).');
+      setGithubBusy('open');
+      try {
+        const res = await pullGithubRepo({
+          owner: parsed.owner,
+          repo: parsed.repo,
+          branch: parsed.branch,
+          token: githubToken || undefined,
+        });
+        setExecutions({});
+        setExpandedNodeId(null);
+        replaceWorkspace(res.nodes, res.edges);
+        setGithubRepo(res.repoLink);
+        setGithubBranches(res.branches);
+        saveRepoLink(roomId, res.repoLink);
+        if (hasWebProjectFiles(res.nodes)) {
+          setRightPane('preview');
+        }
+        appendLog({
+          sourceTitle: 'GitHub',
+          kind: 'git',
+          level: 'success',
+          message: `Pulled ${res.nodes.length} files from ${res.repoLink.owner}/${res.repoLink.repo}@${res.repoLink.branch}.`,
+        });
+        requestAnimationFrame(() => fitView({ padding: 0.18, duration: 300 }));
+      } finally {
+        setGithubBusy(null);
+      }
+    },
+    [githubToken, roomId, replaceWorkspace, appendLog, fitView]
+  );
+
+  const handleForkGithubRepo = useCallback(
+    async (rawInput: string) => {
+      const parsed = parseGithubRepo(rawInput);
+      if (!parsed) throw new Error('Enter a valid GitHub repo (owner/repo or full URL).');
+      setGithubBusy('fork');
+      try {
+        const forked = await forkGithubRepo(parsed.owner, parsed.repo, githubToken);
+        const res = await pullGithubRepo({
+          owner: forked.owner,
+          repo: forked.repo,
+          branch: forked.defaultBranch,
+          token: githubToken,
+          forkedFrom: forked.forkedFrom,
+        });
+        setExecutions({});
+        setExpandedNodeId(null);
+        replaceWorkspace(res.nodes, res.edges);
+        setGithubRepo(res.repoLink);
+        setGithubBranches(res.branches);
+        saveRepoLink(roomId, res.repoLink);
+        if (hasWebProjectFiles(res.nodes)) {
+          setRightPane('preview');
+        }
+        appendLog({
+          sourceTitle: 'GitHub',
+          kind: 'git',
+          level: 'success',
+          message: `Forked ${forked.forkedFrom} → ${forked.owner}/${forked.repo} (${res.nodes.length} files loaded).`,
+        });
+        requestAnimationFrame(() => fitView({ padding: 0.18, duration: 300 }));
+      } finally {
+        setGithubBusy(null);
+      }
+    },
+    [githubToken, roomId, replaceWorkspace, appendLog, fitView]
+  );
+
+  const handlePullGithubRepo = useCallback(async () => {
+    if (!githubRepo) return;
+    setGithubBusy('pull');
+    try {
+      const res = await pullGithubRepo({
+        owner: githubRepo.owner,
+        repo: githubRepo.repo,
+        branch: githubRepo.branch,
+        token: githubToken || undefined,
+        forkedFrom: githubRepo.forkedFrom,
+      });
+      setExecutions({});
+      replaceWorkspace(res.nodes, res.edges);
+      setGithubRepo(res.repoLink);
+      setGithubBranches(res.branches);
+      saveRepoLink(roomId, res.repoLink);
+      appendLog({
+        sourceTitle: 'GitHub',
+        kind: 'git',
+        level: 'success',
+        message: `Pulled latest ${res.repoLink.owner}/${res.repoLink.repo}@${res.repoLink.branch}.`,
+      });
+    } finally {
+      setGithubBusy(null);
+    }
+  }, [githubRepo, githubToken, roomId, replaceWorkspace, appendLog]);
+
+  const handleSwitchGithubBranch = useCallback(
+    async (branch: string) => {
+      if (!githubRepo || branch === githubRepo.branch) return;
+      setGithubBusy('pull');
+      try {
+        const res = await pullGithubRepo({
+          owner: githubRepo.owner,
+          repo: githubRepo.repo,
+          branch,
+          token: githubToken || undefined,
+          forkedFrom: githubRepo.forkedFrom,
+        });
+        setExecutions({});
+        replaceWorkspace(res.nodes, res.edges);
+        setGithubRepo(res.repoLink);
+        setGithubBranches(res.branches);
+        saveRepoLink(roomId, res.repoLink);
+        appendLog({
+          sourceTitle: 'GitHub',
+          kind: 'git',
+          level: 'info',
+          message: `Switched branch to ${branch}.`,
+        });
+      } finally {
+        setGithubBusy(null);
+      }
+    },
+    [githubRepo, githubToken, roomId, replaceWorkspace, appendLog]
+  );
+
+  const handlePushGithubRepo = useCallback(
+    async (message: string, includeLayout: boolean) => {
+      if (!githubRepo) return null;
+      setGithubBusy('push');
+      try {
+        const res = await pushGithubCommit({
+          repoLink: githubRepo,
+          nodes,
+          edges,
+          message,
+          token: githubToken,
+          includeCanvasLayout: includeLayout,
+        });
+        const updated: GithubRepoLink = {
+          ...githubRepo,
+          headSha: res.commitSha,
+          lastSyncedAt: new Date().toISOString(),
+          baseline: res.nextBaseline,
+        };
+        setGithubRepo(updated);
+        saveRepoLink(roomId, updated);
+        appendLog({
+          sourceTitle: 'GitHub',
+          kind: 'git',
+          level: 'success',
+          message: `Pushed ${res.commitSha.slice(0, 7)} to ${githubRepo.owner}/${githubRepo.repo}@${githubRepo.branch}: "${message}"`,
+        });
+        return res.commitUrl;
+      } finally {
+        setGithubBusy(null);
+      }
+    },
+    [githubRepo, nodes, edges, githubToken, roomId, appendLog]
+  );
+
+  const handleDisconnectGithub = useCallback(() => {
+    setGithubRepo(null);
+    setGithubBranches([]);
+    saveRepoLink(roomId, null);
+  }, [roomId]);
 
   const handleExportProject = useCallback(() => {
     const payload: DraftProjectFile = {
@@ -627,7 +859,7 @@ function DraftCanvas() {
       }
       if (mod && e.key.toLowerCase() === 'i') {
         e.preventDefault();
-        setCiprOpen((prev) => !prev);
+        setRightPane((prev) => (prev === 'cipr' ? 'none' : 'cipr'));
         return;
       }
       if (mod && e.key === '`') {
@@ -677,7 +909,7 @@ function DraftCanvas() {
       setCiprScope('file');
       if (preset?.mode) setCiprMode(preset.mode);
       if (preset?.prompt) setCiprDraftPrompt(preset.prompt);
-      setCiprOpen(true);
+      setRightPane('cipr');
     },
     []
   );
@@ -933,7 +1165,24 @@ function DraftCanvas() {
         category: 'Cipr',
         shortcut: 'Ctrl+I',
         keywords: 'ai gemini assistant fix hint agent',
-        action: () => setCiprOpen((p) => !p),
+        action: () => setRightPane((p) => (p === 'cipr' ? 'none' : 'cipr')),
+      },
+      {
+        id: 'toggle-webview',
+        label: previewOpen ? 'Hide Live Web View' : 'Open Live Web View',
+        category: 'View',
+        keywords: 'html css js preview browser iframe',
+        action: () => setRightPane((p) => (p === 'preview' ? 'none' : 'preview')),
+      },
+      {
+        id: 'open-git',
+        label: 'Open GitHub Source Control (Fork / Push / Pull)',
+        category: 'Git',
+        keywords: 'github fork commit push pull branch diff',
+        action: () => {
+          setSidebarOpen(true);
+          setSidebarTab('git');
+        },
       },
       {
         id: 'cipr-canvas-mode',
@@ -943,7 +1192,7 @@ function DraftCanvas() {
         action: () => {
           setCiprScope('canvas');
           setCiprMode('agent');
-          setCiprOpen(true);
+          setRightPane('cipr');
         },
       },
       {
@@ -954,7 +1203,7 @@ function DraftCanvas() {
         action: () => {
           setCiprScope('file');
           setCiprMode('hint');
-          setCiprOpen(true);
+          setRightPane('cipr');
         },
       },
       {
@@ -1033,6 +1282,14 @@ function DraftCanvas() {
       },
     ];
 
+    const languageCmds: PaletteCommand[] = LANGUAGE_META.map((meta) => ({
+      id: `new-${meta.kind}`,
+      label: `New ${meta.label} File (${meta.extension})`,
+      category: 'File',
+      keywords: `${meta.label} ${meta.extension} create`,
+      action: () => handleAddNode(meta.kind),
+    }));
+
     const templateCmds: PaletteCommand[] = DRAFT_TEMPLATES.map((tpl) => ({
       id: `tpl-${tpl.id}`,
       label: `Open Template: ${tpl.name}`,
@@ -1049,12 +1306,13 @@ function DraftCanvas() {
       action: () => handleFocusNode(n.id),
     }));
 
-    return [...base, ...templateCmds, ...nodeCmds];
+    return [...base, ...languageCmds, ...templateCmds, ...nodeCmds];
   }, [
     nodes,
     sidebarOpen,
     dockOpen,
     ciprOpen,
+    previewOpen,
     handleRunPipeline,
     handleAddNode,
     handleUndoCipr,
@@ -1089,10 +1347,13 @@ function DraftCanvas() {
         sidebarOpen={sidebarOpen}
         dockOpen={dockOpen}
         ciprOpen={ciprOpen}
+        previewOpen={previewOpen}
+        hasWebFiles={hasWebFiles}
         statusMessage={statusMessage}
         onToggleSidebar={() => setSidebarOpen((p) => !p)}
         onToggleDock={() => setDockOpen((p) => !p)}
-        onToggleCipr={() => setCiprOpen((p) => !p)}
+        onToggleCipr={() => setRightPane((p) => (p === 'cipr' ? 'none' : 'cipr'))}
+        onTogglePreview={() => setRightPane((p) => (p === 'preview' ? 'none' : 'preview'))}
         onExportProject={handleExportProject}
         onImportProject={handleImportProject}
         onOpenPalette={() => setPaletteOpen(true)}
@@ -1110,6 +1371,19 @@ function DraftCanvas() {
           executions={executions}
           pyodideState={pyodideState}
           installedPackages={installedPackages}
+          githubRepo={githubRepo}
+          githubBranches={githubBranches}
+          githubChanges={githubChanges}
+          githubToken={githubToken}
+          githubUser={githubUser}
+          githubBusy={githubBusy}
+          onSaveGithubToken={handleSaveGithubToken}
+          onOpenGithubRepo={handleOpenGithubRepo}
+          onForkGithubRepo={handleForkGithubRepo}
+          onPullGithubRepo={handlePullGithubRepo}
+          onPushGithubRepo={handlePushGithubRepo}
+          onSwitchGithubBranch={handleSwitchGithubBranch}
+          onDisconnectGithub={handleDisconnectGithub}
           onToggleOpen={() => setSidebarOpen((p) => !p)}
           onTabChange={setSidebarTab}
           onFocusNode={handleFocusNode}
@@ -1156,8 +1430,14 @@ function DraftCanvas() {
                 className="hidden md:block"
                 nodeColor={(n) => {
                   const kind = (n.data as DraftNodeData | undefined)?.kind;
-                  if (kind === 'python') return '#519aba';
-                  if (kind === 'javascript') return '#cbcb41';
+                  if (kind === 'python') return '#387eb8';
+                  if (kind === 'javascript') return '#f1e05a';
+                  if (kind === 'html') return '#e34f26';
+                  if (kind === 'css') return '#42a5f5';
+                  if (kind === 'cpp') return '#519aba';
+                  if (kind === 'c') return '#5c9ce6';
+                  if (kind === 'csharp') return '#9b6ad6';
+                  if (kind === 'java') return '#f89820';
                   if (kind === 'visualizer') return '#4ec9b0';
                   return '#7a7a7a';
                 }}
@@ -1176,7 +1456,7 @@ function DraftCanvas() {
                 if (!ciprOpen) {
                   setCiprScope('canvas');
                 }
-                setCiprOpen((p) => !p);
+                setRightPane((p) => (p === 'cipr' ? 'none' : 'cipr'));
               }}
               onRunPipeline={() => void handleRunPipeline()}
             />
@@ -1256,7 +1536,24 @@ function DraftCanvas() {
           onUndo={handleUndoCipr}
           onClearChat={() => setCiprMessages([])}
           onFocusNode={handleFocusNode}
-          onClose={() => setCiprOpen(false)}
+          onClose={() => setRightPane('none')}
+        />
+
+        <WebPreviewPanel
+          open={previewOpen}
+          nodes={nodes}
+          edges={edges}
+          preferredHtmlId={previewHtmlId}
+          refreshTick={previewRefreshTick}
+          onConsoleEvent={(level, message) =>
+            appendLog({
+              sourceTitle: 'WebView',
+              kind: 'webview',
+              level,
+              message,
+            })
+          }
+          onClose={() => setRightPane('none')}
         />
       </div>
 

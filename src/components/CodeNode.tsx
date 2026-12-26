@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { CiprIcon } from './CiprIcon';
 import { CopyActionButton } from './CopyActionButton';
-import { FileTypeIcon, splitFilePath } from './FileTypeIcon';
+import { FileTypeIcon, getMonacoLanguage, getRuntimeLabel, splitFilePath } from './FileTypeIcon';
 import { isVisualOutputSpec, VisualPreview } from './VisualPreview';
 import { ChevronRight } from 'lucide-react';
 import type { CiprMode, DraftNodeData } from '../types/draft';
@@ -43,6 +43,7 @@ function formatValue(val: unknown): string {
 export const CodeNode = memo(function CodeNode({ id, data, selected }: CodeNodeProps) {
   const isPython = data.kind === 'python';
   const isVisualizer = data.kind === 'visualizer';
+  const isWebFile = data.kind === 'html' || data.kind === 'css';
   const exec = data.execution;
   const isRunning = exec?.status === 'running';
   const callbacks = data.callbacks;
@@ -63,7 +64,8 @@ export const CodeNode = memo(function CodeNode({ id, data, selected }: CodeNodeP
       ? [data.upstreamTitle]
       : [];
 
-  const runtimeLabel = isPython ? 'Python 3.12' : isVisualizer ? 'View' : 'Worker JS';
+  const runtimeLabel = getRuntimeLabel(data.kind);
+  const monacoLanguage = getMonacoLanguage(data.kind, data.title);
   const { basename, segments } = splitFilePath(data.title);
   const [editingTitle, setEditingTitle] = useState(false);
 
@@ -161,7 +163,7 @@ export const CodeNode = memo(function CodeNode({ id, data, selected }: CodeNodeP
               type="button"
               onClick={() => callbacks?.onRunNode(id)}
               disabled={isRunning}
-              title="Run (Ctrl+Enter)"
+              title={isWebFile ? 'Open Live Web View (Ctrl+Enter)' : 'Run (Ctrl+Enter)'}
               aria-label={`Run ${data.title}`}
               className="nodrag flex h-[22px] w-[22px] items-center justify-center rounded-[3px] text-[#89d185] transition hover:bg-[#333333] disabled:opacity-45"
             >
@@ -250,7 +252,7 @@ export const CodeNode = memo(function CodeNode({ id, data, selected }: CodeNodeP
         >
           <Editor
             height={`${editorHeight}px`}
-            language={isPython ? 'python' : 'javascript'}
+            language={monacoLanguage}
             theme="vs-dark"
             value={data.code}
             onChange={(val) => callbacks?.onCodeChange(id, val ?? '')}
@@ -267,7 +269,7 @@ export const CodeNode = memo(function CodeNode({ id, data, selected }: CodeNodeP
               lineNumbersMinChars: 3,
               scrollBeyondLastLine: false,
               automaticLayout: true,
-              tabSize: isPython ? 4 : 2,
+              tabSize: isPython || data.kind === 'cpp' || data.kind === 'c' || data.kind === 'csharp' || data.kind === 'java' ? 4 : 2,
               padding: { top: 8, bottom: 8 },
               renderLineHighlight: 'line',
               overviewRulerBorder: false,
@@ -283,7 +285,7 @@ export const CodeNode = memo(function CodeNode({ id, data, selected }: CodeNodeP
         <div className="nodrag nowheel rounded-b-[4px] border-t border-[#2b2b2b] bg-[#181818]">
           {!exec || exec.status === 'idle' ? (
             <div className="flex h-6 items-center justify-between px-2.5 font-mono text-[10.5px] text-[#6e6e6e]">
-              <span>Ready</span>
+              <span>{isWebFile ? 'Live Web View synced' : 'Ready'}</span>
               <span>Ctrl+Enter</span>
             </div>
           ) : (

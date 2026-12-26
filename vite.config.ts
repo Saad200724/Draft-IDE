@@ -2,10 +2,12 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { createCiprMiddleware } from './server/ciprAgent.mjs';
+import { createCompilerMiddleware } from './server/compilerProxy.mjs';
 import { attachYjsSignaling, getLanOriginUrls } from './server/yjsSignaling.mjs';
 
 function draftBackendPlugin(getGeminiKey: () => string | undefined): Plugin {
   const ciprMiddleware = createCiprMiddleware(getGeminiKey);
+  const compilerMiddleware = createCompilerMiddleware();
 
   const registerMiddleware = (
     middlewares: {
@@ -30,6 +32,10 @@ function draftBackendPlugin(getGeminiKey: () => string | undefined): Plugin {
 
     middlewares.use('/api/agent', (req, res, next) => {
       void ciprMiddleware(req, res, next);
+    });
+
+    middlewares.use('/api/compile', (req, res, next) => {
+      void compilerMiddleware(req, res, next);
     });
   };
 

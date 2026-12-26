@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
-import { Hand, Loader2, Maximize, MousePointer2, Play } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronUp, Hand, Loader2, Maximize, MousePointer2, Play, Plus } from 'lucide-react';
 import { CiprIcon } from './CiprIcon';
-import { FileTypeIcon } from './FileTypeIcon';
+import { FileTypeIcon, LANGUAGE_META } from './FileTypeIcon';
 import type { DraftNodeKind } from '../types/draft';
 
 export type CanvasToolMode = 'select' | 'pan';
@@ -17,12 +17,9 @@ interface CanvasToolbarProps {
   onRunPipeline: () => void;
 }
 
-/**
- * Figma UI3-inspired floating canvas toolbar following modern-web-guidance (toolbar):
- * - Single composite tab stop using focusgroup="toolbar wrap" with roving-tabindex fallback.
- * - aria-pressed strictly on Select/Hand toggles; action buttons never use aria-pressed.
- * - Uses aria-disabled on Run instead of disabled so arrow-key traversal stays intact.
- */
+const PRIMARY_KINDS: DraftNodeKind[] = ['python', 'javascript', 'html', 'css'];
+const MORE_KINDS: DraftNodeKind[] = ['cpp', 'c', 'csharp', 'java', 'visualizer', 'note'];
+
 export function CanvasToolbar({
   toolMode,
   ciprOpen,
@@ -34,6 +31,26 @@ export function CanvasToolbar({
   onRunPipeline,
 }: CanvasToolbarProps) {
   const barRef = useRef<HTMLDivElement | null>(null);
+  const moreRef = useRef<HTMLDivElement | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreOpen(false);
+    };
+    window.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      window.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [moreOpen]);
 
   useEffect(() => {
     const bar = barRef.current;
@@ -41,7 +58,7 @@ export function CanvasToolbar({
     if ('focusGroup' in HTMLElement.prototype) return;
 
     const getItems = () =>
-      Array.from(bar.querySelectorAll<HTMLButtonElement>('button[type="button"]'));
+      Array.from(bar.querySelectorAll<HTMLButtonElement>(':scope > div > button[type="button"]'));
 
     const items = getItems();
     items.forEach((b, i) => {
@@ -89,6 +106,8 @@ export function CanvasToolbar({
     };
   }, []);
 
+  const metaByKind = new Map(LANGUAGE_META.map((m) => [m.kind, m]));
+
   return (
     <div
       ref={barRef}
@@ -97,15 +116,15 @@ export function CanvasToolbar({
       {...({ focusgroup: 'toolbar wrap' } as Record<string, string>)}
       className="absolute bottom-3.5 left-1/2 z-20 flex h-10 max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-0.5 rounded-[8px] border border-[#3c3c3c] bg-[#2c2c2c] px-1.5 shadow-[0_6px_20px_rgba(0,0,0,0.55)]"
     >
-      {/* Pointer mode group */}
-      <div role="group" aria-label="Pointer mode" className="flex items-center gap-0.5">
+      {/* Pointer mode */}
+      <div role="group" aria-label="Pointer mode" className="flex shrink-0 items-center gap-0.5">
         <button
           type="button"
           aria-pressed={toolMode === 'select'}
           aria-label="Select and move (V)"
           title="Select (V)"
           onClick={() => onToolModeChange('select')}
-          className="flex min-h-7 min-w-7 items-center justify-center rounded-[5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff] [&[aria-pressed='true']]:bg-[#0d99ff] [&[aria-pressed='true']]:text-white"
+          className="flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded-[5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff] [&[aria-pressed='true']]:bg-[#0d99ff] [&[aria-pressed='true']]:text-white"
         >
           <MousePointer2 className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
@@ -115,57 +134,81 @@ export function CanvasToolbar({
           aria-label="Hand pan tool (H)"
           title="Hand tool (H)"
           onClick={() => onToolModeChange('pan')}
-          className="flex min-h-7 min-w-7 items-center justify-center rounded-[5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff] [&[aria-pressed='true']]:bg-[#0d99ff] [&[aria-pressed='true']]:text-white"
+          className="flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded-[5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff] [&[aria-pressed='true']]:bg-[#0d99ff] [&[aria-pressed='true']]:text-white"
         >
           <Hand className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </div>
 
-      <span role="separator" aria-orientation="vertical" className="mx-0.5 h-4 border-l border-[#424242]" />
+      <span role="separator" aria-orientation="vertical" className="mx-0.5 h-4 shrink-0 border-l border-[#424242]" />
 
-      {/* Insert frame group */}
-      <div role="group" aria-label="Insert frame" className="flex shrink-0 items-center gap-0.5">
-        <button
-          type="button"
-          onClick={() => onAddNode('python')}
-          title="Add Python file"
-          className="inline-flex min-h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] px-2 text-[11.5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]"
-        >
-          <FileTypeIcon kind="python" className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden lg:inline">Python</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => onAddNode('javascript')}
-          title="Add JavaScript file"
-          className="inline-flex min-h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] px-2 text-[11.5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]"
-        >
-          <FileTypeIcon kind="javascript" className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden lg:inline">JS</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => onAddNode('visualizer')}
-          title="Add Visual chart/table frame"
-          className="inline-flex min-h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] px-2 text-[11.5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]"
-        >
-          <FileTypeIcon kind="visualizer" className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden xl:inline">View</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => onAddNode('note')}
-          title="Add Markdown note"
-          className="inline-flex min-h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] px-2 text-[11.5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]"
-        >
-          <FileTypeIcon kind="note" className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden xl:inline">Note</span>
-        </button>
+      {/* Insert languages */}
+      <div role="group" aria-label="Insert frame" className="relative flex shrink-0 items-center gap-0.5">
+        {PRIMARY_KINDS.map((kind) => {
+          const meta = metaByKind.get(kind)!;
+          return (
+            <button
+              key={kind}
+              type="button"
+              onClick={() => onAddNode(kind)}
+              title={`Add ${meta.label} file (${meta.extension})`}
+              className="inline-flex min-h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[5px] px-1.5 text-[11.5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]"
+            >
+              <FileTypeIcon kind={kind} className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden xl:inline">{meta.label}</span>
+            </button>
+          );
+        })}
+
+        <div ref={moreRef} className="relative">
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((p) => !p)}
+            title="More languages (C++, C, C#, Java, View, Note)"
+            className="inline-flex min-h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[5px] px-1.5 text-[11px] font-medium text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff]"
+          >
+            <Plus className="h-3 w-3" />
+            <span className="hidden sm:inline">More</span>
+            <ChevronUp className={`h-3 w-3 transition ${moreOpen ? 'rotate-180' : ''}`} />
+          </button>
+
+          {moreOpen && (
+            <div
+              role="menu"
+              aria-label="More languages"
+              className="absolute bottom-full left-1/2 mb-2 w-40 -translate-x-1/2 rounded-[6px] border border-[#3c3c3c] bg-[#252526] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
+            >
+              {MORE_KINDS.map((kind) => {
+                const meta = metaByKind.get(kind)!;
+                return (
+                  <button
+                    key={kind}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onAddNode(kind);
+                      setMoreOpen(false);
+                    }}
+                    className="flex h-7 w-full items-center justify-between gap-2 rounded-[4px] px-2 text-left text-[11.5px] text-[#d4d4d4] hover:bg-[#04395e] hover:text-white"
+                  >
+                    <span className="flex items-center gap-2">
+                      <FileTypeIcon kind={kind} className="h-3.5 w-3.5 shrink-0" />
+                      <span>{meta.label}</span>
+                    </span>
+                    <span className="font-mono text-[10px] text-[#858585]">{meta.extension}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
 
       <span role="separator" aria-orientation="vertical" className="mx-0.5 h-4 shrink-0 border-l border-[#424242]" />
 
-      {/* Execution and view group */}
+      {/* Execution and view */}
       <div role="group" aria-label="Execution and view" className="flex shrink-0 items-center gap-1">
         <button
           type="button"
@@ -185,7 +228,7 @@ export function CanvasToolbar({
           className="inline-flex min-h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] px-2 text-[11.5px] font-medium text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff] [&[aria-pressed='true']]:bg-[#3d3d3d] [&[aria-pressed='true']]:text-white"
         >
           <CiprIcon className="h-3.5 w-3.5 shrink-0" />
-          <span>Cipr</span>
+          <span className="hidden sm:inline">Cipr</span>
         </button>
         <button
           type="button"

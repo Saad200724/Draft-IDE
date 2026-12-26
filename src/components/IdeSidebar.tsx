@@ -7,6 +7,7 @@ import {
   CopyMinus,
   FilePlus2,
   Files,
+  GitBranch,
   LayoutTemplate,
   Loader2,
   Maximize2,
@@ -17,10 +18,19 @@ import {
   UserCircle,
 } from 'lucide-react';
 import { DRAFT_TEMPLATES } from '../data/templates';
-import type { DraftNodeData, DraftNodeKind, ExecutionResult, PyodideState } from '../types/draft';
+import type {
+  DraftNodeData,
+  DraftNodeKind,
+  ExecutionResult,
+  GitFileChange,
+  GithubRepoLink,
+  GithubUser,
+  PyodideState,
+} from '../types/draft';
 import { FileTypeIcon, FolderIcon, splitFilePath } from './FileTypeIcon';
+import { GitHubPanel } from './GitHubPanel';
 
-export type SidebarTab = 'explorer' | 'packages' | 'templates';
+export type SidebarTab = 'explorer' | 'git' | 'packages' | 'templates';
 
 interface IdeSidebarProps {
   open: boolean;
@@ -30,6 +40,19 @@ interface IdeSidebarProps {
   executions: Record<string, ExecutionResult>;
   pyodideState: PyodideState;
   installedPackages: string[];
+  githubRepo: GithubRepoLink | null;
+  githubBranches: string[];
+  githubChanges: GitFileChange[];
+  githubToken: string;
+  githubUser: GithubUser | null;
+  githubBusy: string | null;
+  onSaveGithubToken: (token: string) => Promise<void>;
+  onOpenGithubRepo: (rawInput: string) => Promise<void>;
+  onForkGithubRepo: (rawInput: string) => Promise<void>;
+  onPullGithubRepo: () => Promise<void>;
+  onPushGithubRepo: (message: string, includeLayout: boolean) => Promise<string | null>;
+  onSwitchGithubBranch: (branch: string) => Promise<void>;
+  onDisconnectGithub: () => void;
   onToggleOpen: () => void;
   onTabChange: (tab: SidebarTab) => void;
   onFocusNode: (id: string) => void;
@@ -43,7 +66,7 @@ interface IdeSidebarProps {
   onOpenPro: () => void;
 }
 
-const TAB_ORDER: SidebarTab[] = ['explorer', 'packages', 'templates'];
+const TAB_ORDER: SidebarTab[] = ['explorer', 'git', 'packages', 'templates'];
 const QUICK_PACKAGES = ['numpy', 'sympy', 'pytz'];
 
 function statusDotClass(status?: ExecutionResult['status']) {
@@ -95,6 +118,19 @@ export function IdeSidebar({
   executions,
   pyodideState,
   installedPackages,
+  githubRepo,
+  githubBranches,
+  githubChanges,
+  githubToken,
+  githubUser,
+  githubBusy,
+  onSaveGithubToken,
+  onOpenGithubRepo,
+  onForkGithubRepo,
+  onPullGithubRepo,
+  onPushGithubRepo,
+  onSwitchGithubBranch,
+  onDisconnectGithub,
   onToggleOpen,
   onTabChange,
   onFocusNode,
@@ -117,6 +153,7 @@ export function IdeSidebar({
   const [pkgFeedback, setPkgFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 
   const explorerId = useId();
+  const gitId = useId();
   const packagesId = useId();
   const templatesId = useId();
   const filterInputId = useId();
@@ -124,6 +161,7 @@ export function IdeSidebar({
 
   const tabIdMap: Record<SidebarTab, string> = {
     explorer: explorerId,
+    git: gitId,
     packages: packagesId,
     templates: templatesId,
   };
@@ -265,11 +303,13 @@ export function IdeSidebar({
           {(
             [
               { id: 'explorer' as const, label: 'Explorer', icon: Files },
+              { id: 'git' as const, label: 'Source Control (GitHub)', icon: GitBranch },
               { id: 'packages' as const, label: 'Python Packages', icon: Boxes },
               { id: 'templates' as const, label: 'Templates', icon: LayoutTemplate },
             ] as const
           ).map(({ id, label, icon: Icon }) => {
             const selected = open && activeTab === id;
+            const showGitBadge = id === 'git' && githubChanges.length > 0;
             return (
               <button
                 key={id}
@@ -288,13 +328,18 @@ export function IdeSidebar({
                     if (!open) onToggleOpen();
                   }
                 }}
-                className={`flex h-11 w-full items-center justify-center border-l-2 transition ${
+                className={`relative flex h-11 w-full items-center justify-center border-l-2 transition ${
                   selected
                     ? 'border-l-[#0d99ff] text-white'
                     : 'border-l-transparent text-[#858585] hover:text-[#e5e5e5]'
                 }`}
               >
                 <Icon className="h-[20px] w-[20px]" strokeWidth={1.5} aria-hidden="true" />
+                {showGitBadge && (
+                  <span className="absolute bottom-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#0d99ff] px-1 text-[9px] font-bold tabular-nums text-white">
+                    {githubChanges.length}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -561,6 +606,31 @@ export function IdeSidebar({
                 )}
               </div>
             </div>
+          </div>
+
+          {/* SOURCE CONTROL (GITHUB) */}
+          <div
+            role="tabpanel"
+            aria-labelledby={gitId}
+            hidden={activeTab !== 'git'}
+            className="h-full overflow-hidden"
+          >
+            <GitHubPanel
+              repoLink={githubRepo}
+              branches={githubBranches}
+              changes={githubChanges}
+              githubToken={githubToken}
+              githubUser={githubUser}
+              busyAction={githubBusy}
+              onSaveToken={onSaveGithubToken}
+              onOpenRepo={onOpenGithubRepo}
+              onForkRepo={onForkGithubRepo}
+              onPull={onPullGithubRepo}
+              onPush={onPushGithubRepo}
+              onSwitchBranch={onSwitchGithubBranch}
+              onDisconnect={onDisconnectGithub}
+              onFocusNode={onFocusNode}
+            />
           </div>
 
           {/* PACKAGES */}

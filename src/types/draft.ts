@@ -1,4 +1,16 @@
-export type DraftNodeKind = 'python' | 'javascript' | 'visualizer' | 'note';
+export type DraftNodeKind =
+  | 'python'
+  | 'javascript'
+  | 'html'
+  | 'css'
+  | 'cpp'
+  | 'c'
+  | 'csharp'
+  | 'java'
+  | 'visualizer'
+  | 'note';
+
+export type CompiledNodeKind = 'c' | 'cpp' | 'csharp' | 'java';
 
 export type PyodideState = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -39,6 +51,30 @@ export interface CiprMessage {
   isError?: boolean;
   needsKey?: boolean;
   timestamp: string;
+}
+
+export interface GithubRepoLink {
+  owner: string;
+  repo: string;
+  branch: string;
+  headSha: string;
+  forkedFrom?: string;
+  lastSyncedAt: string;
+  baseline: Record<string, string>;
+}
+
+export interface GithubUser {
+  login: string;
+  avatarUrl: string;
+  name?: string;
+}
+
+export interface GitFileChange {
+  path: string;
+  status: 'M' | 'A' | 'D';
+  nodeId?: string;
+  oldContent: string;
+  newContent: string;
 }
 
 export interface VisualMetric {
@@ -111,7 +147,7 @@ export interface ConsoleLogEntry {
   timestamp: string;
   nodeId?: string;
   sourceTitle: string;
-  kind: DraftNodeKind | 'system' | 'repl' | 'pkg' | 'cipr';
+  kind: DraftNodeKind | 'system' | 'repl' | 'pkg' | 'cipr' | 'webview' | 'git';
   level: 'info' | 'success' | 'error';
   message: string;
   durationMs?: number;

@@ -1,15 +1,271 @@
 import type { DraftNodeKind } from '../types/draft';
 
+export interface LanguageMeta {
+  kind: DraftNodeKind;
+  label: string;
+  shortTag: string;
+  runtimeLabel: string;
+  defaultFolder: string;
+  baseName: string;
+  extension: string;
+  starterCode: string;
+}
+
+export const LANGUAGE_META: LanguageMeta[] = [
+  {
+    kind: 'python',
+    label: 'Python',
+    shortTag: 'PY',
+    runtimeLabel: 'Python 3.12',
+    defaultFolder: 'pipelines',
+    baseName: 'script',
+    extension: '.py',
+    starterCode: `# Python (Pyodide WASM)\nprint("Ready")\nresult = {"input": input_data}`,
+  },
+  {
+    kind: 'javascript',
+    label: 'JavaScript',
+    shortTag: 'JS',
+    runtimeLabel: 'Worker JS',
+    defaultFolder: 'pipelines',
+    baseName: 'module',
+    extension: '.js',
+    starterCode: `// JavaScript (Web Worker)\nconsole.log("input:", input);\nreturn { ok: true, input };`,
+  },
+  {
+    kind: 'html',
+    label: 'HTML',
+    shortTag: 'HTML',
+    runtimeLabel: 'HTML5',
+    defaultFolder: 'web',
+    baseName: 'index',
+    extension: '.html',
+    starterCode: `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Draft Web App</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="card">
+    <h1>Hello from Draft</h1>
+    <p>Edit HTML, CSS, or JS frames to update this live preview.</p>
+    <button id="btn" type="button">Click me</button>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>`,
+  },
+  {
+    kind: 'css',
+    label: 'CSS',
+    shortTag: 'CSS',
+    runtimeLabel: 'CSS3',
+    defaultFolder: 'web',
+    baseName: 'styles',
+    extension: '.css',
+    starterCode: `body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  font-family: system-ui, -apple-system, sans-serif;
+  background: #0f172a;
+  color: #f8fafc;
+}
+.card {
+  max-width: 420px;
+  padding: 24px;
+  border-radius: 12px;
+  background: #1e293b;
+  border: 1px solid #334155;
+}
+button {
+  margin-top: 12px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 8px;
+  background: #0d99ff;
+  color: white;
+  font-weight: 600;
+  cursor: pointer;
+}`,
+  },
+  {
+    kind: 'cpp',
+    label: 'C++',
+    shortTag: 'C++',
+    runtimeLabel: 'C++ (GCC 13)',
+    defaultFolder: 'systems',
+    baseName: 'main',
+    extension: '.cpp',
+    starterCode: `#include <iostream>
+#include <vector>
+#include <numeric>
+
+int main() {
+    std::vector<int> scores = {88, 92, 95, 84, 91};
+    double avg = std::accumulate(scores.begin(), scores.end(), 0.0) / scores.size();
+    std::cout << "Count: " << scores.size() << " | Average: " << avg << std::endl;
+    return 0;
+}`,
+  },
+  {
+    kind: 'c',
+    label: 'C',
+    shortTag: 'C',
+    runtimeLabel: 'C (GCC 13)',
+    defaultFolder: 'systems',
+    baseName: 'program',
+    extension: '.c',
+    starterCode: `#include <stdio.h>
+
+int main(void) {
+    int sum = 0;
+    for (int i = 1; i <= 10; i++) {
+        sum += i;
+    }
+    printf("Sum 1..10 = %d\\n", sum);
+    return 0;
+}`,
+  },
+  {
+    kind: 'csharp',
+    label: 'C#',
+    shortTag: 'C#',
+    runtimeLabel: 'C# (Mono 6)',
+    defaultFolder: 'systems',
+    baseName: 'Program',
+    extension: '.cs',
+    starterCode: `using System;
+
+public class Program {
+    public static void Main() {
+        int[] values = { 10, 20, 30, 40 };
+        int total = 0;
+        foreach (var v in values) total += v;
+        Console.WriteLine($"Total from C#: {total}");
+    }
+}`,
+  },
+  {
+    kind: 'java',
+    label: 'Java',
+    shortTag: 'Java',
+    runtimeLabel: 'Java 21',
+    defaultFolder: 'systems',
+    baseName: 'Main',
+    extension: '.java',
+    starterCode: `public class Main {
+    public static void main(String[] args) {
+        String message = "Hello from Java inside Draft!";
+        System.out.println(message);
+    }
+}`,
+  },
+  {
+    kind: 'visualizer',
+    label: 'View',
+    shortTag: 'VIS',
+    runtimeLabel: 'View',
+    defaultFolder: 'views',
+    baseName: 'chart',
+    extension: '.view.js',
+    starterCode: `// Return __visual: 'bar' | 'plot' | 'table'
+return {
+  __visual: 'bar',
+  title: 'Metrics',
+  bars: [
+    { label: 'Q1', value: 72 },
+    { label: 'Q2', value: 88 },
+    { label: 'Q3', value: 94 },
+  ],
+};`,
+  },
+  {
+    kind: 'note',
+    label: 'Note',
+    shortTag: 'MD',
+    runtimeLabel: 'Markdown',
+    defaultFolder: '',
+    baseName: 'NOTES',
+    extension: '.md',
+    starterCode: `# Notes\n- Double-click to edit markdown\n- Use \`inline code\` and **bold**`,
+  },
+];
+
+export const LANGUAGE_META_MAP: Record<DraftNodeKind, LanguageMeta> = LANGUAGE_META.reduce(
+  (acc, item) => {
+    acc[item.kind] = item;
+    return acc;
+  },
+  {} as Record<DraftNodeKind, LanguageMeta>
+);
+
 export function defaultExtensionForKind(kind: DraftNodeKind): string {
+  return LANGUAGE_META_MAP[kind]?.extension ?? '.js';
+}
+
+export function getRuntimeLabel(kind: DraftNodeKind): string {
+  return LANGUAGE_META_MAP[kind]?.runtimeLabel ?? 'Runtime';
+}
+
+export function isCompiledKind(kind: DraftNodeKind): kind is 'c' | 'cpp' | 'csharp' | 'java' {
+  return kind === 'c' || kind === 'cpp' || kind === 'csharp' || kind === 'java';
+}
+
+export function inferKindFromPath(path: string): DraftNodeKind {
+  const lower = path.toLowerCase();
+  if (lower.endsWith('.view.js')) return 'visualizer';
+  if (lower.endsWith('.py')) return 'python';
+  if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'html';
+  if (lower.endsWith('.css')) return 'css';
+  if (
+    lower.endsWith('.cpp') ||
+    lower.endsWith('.cc') ||
+    lower.endsWith('.cxx') ||
+    lower.endsWith('.hpp')
+  ) {
+    return 'cpp';
+  }
+  if (lower.endsWith('.c') || lower.endsWith('.h')) return 'c';
+  if (lower.endsWith('.cs')) return 'csharp';
+  if (lower.endsWith('.java')) return 'java';
+  if (lower.endsWith('.md') || lower.endsWith('.markdown') || lower.endsWith('.txt')) return 'note';
+  return 'javascript';
+}
+
+export function getMonacoLanguage(kind: DraftNodeKind, path: string): string {
+  const lower = path.toLowerCase();
+  if (lower.endsWith('.ts') || lower.endsWith('.tsx')) return 'typescript';
+  if (lower.endsWith('.json')) return 'json';
+  if (lower.endsWith('.xml') || lower.endsWith('.svg')) return 'xml';
+  if (lower.endsWith('.yml') || lower.endsWith('.yaml')) return 'yaml';
+  if (lower.endsWith('.sh')) return 'shell';
+
   switch (kind) {
     case 'python':
-      return '.py';
-    case 'javascript':
-      return '.js';
-    case 'visualizer':
-      return '.view.js';
+      return 'python';
+    case 'html':
+      return 'html';
+    case 'css':
+      return 'css';
+    case 'cpp':
+      return 'cpp';
+    case 'c':
+      return 'c';
+    case 'csharp':
+      return 'csharp';
+    case 'java':
+      return 'java';
     case 'note':
-      return '.md';
+      return 'markdown';
+    case 'javascript':
+    case 'visualizer':
+    default:
+      return 'javascript';
   }
 }
 
@@ -36,6 +292,8 @@ function folderColorForName(name: string): string {
   const lower = name.toLowerCase();
   if (lower.includes('pipeline') || lower === 'src' || lower === 'backend') return '#66bb6a';
   if (lower.includes('view') || lower === 'ui' || lower === 'charts') return '#26a69a';
+  if (lower.includes('web') || lower === 'public' || lower === 'client') return '#e3795b';
+  if (lower.includes('system') || lower.includes('cpp') || lower.includes('java')) return '#519aba';
   if (lower.includes('solution') || lower === 'sim' || lower === 'core') return '#42a5f5';
   if (lower.includes('doc') || lower.includes('note')) return '#ab47bc';
   return '#dcb67a';
@@ -80,10 +338,6 @@ interface FileTypeIconProps {
   className?: string;
 }
 
-/**
- * VS Code-inspired file icons: dual-tone blue/gold Python, blue (i) README.md,
- * yellow JS badge, teal chart view, and crisp markdown icon.
- */
 export function FileTypeIcon({
   kind,
   filename,
@@ -118,6 +372,109 @@ export function FileTypeIcon({
           fontFamily="ui-monospace, Consolas, monospace"
         >
           JS
+        </text>
+      </svg>
+    );
+  }
+
+  if (kind === 'html') {
+    return (
+      <svg viewBox="0 0 16 16" className={className} fill="none" aria-hidden="true">
+        <path
+          d="M5.5 4.5L2 8L5.5 11.5M10.5 4.5L14 8L10.5 11.5M9 3.5L7 12.5"
+          stroke="#e34f26"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+
+  if (kind === 'css') {
+    return (
+      <svg viewBox="0 0 16 16" className={className} fill="none" aria-hidden="true">
+        <path
+          d="M6.2 2.5L4.8 13.5M11.2 2.5L9.8 13.5M3 6H13.5M2.5 10H13"
+          stroke="#42a5f5"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
+  if (kind === 'cpp') {
+    return (
+      <svg viewBox="0 0 16 16" className={className} fill="none" aria-hidden="true">
+        <rect x="1.2" y="2" width="13.6" height="12" rx="2" fill="#519aba" />
+        <text
+          x="8"
+          y="10.7"
+          textAnchor="middle"
+          fill="#141414"
+          fontSize="6.7"
+          fontWeight="800"
+          fontFamily="ui-monospace, Consolas, monospace"
+        >
+          C+
+        </text>
+      </svg>
+    );
+  }
+
+  if (kind === 'c') {
+    return (
+      <svg viewBox="0 0 16 16" className={className} fill="none" aria-hidden="true">
+        <rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="#5c9ce6" />
+        <text
+          x="8"
+          y="11.3"
+          textAnchor="middle"
+          fill="#141414"
+          fontSize="8.2"
+          fontWeight="800"
+          fontFamily="ui-monospace, Consolas, monospace"
+        >
+          C
+        </text>
+      </svg>
+    );
+  }
+
+  if (kind === 'csharp') {
+    return (
+      <svg viewBox="0 0 16 16" className={className} fill="none" aria-hidden="true">
+        <rect x="1.2" y="2" width="13.6" height="12" rx="2" fill="#9b6ad6" />
+        <text
+          x="8"
+          y="10.7"
+          textAnchor="middle"
+          fill="#141414"
+          fontSize="6.6"
+          fontWeight="800"
+          fontFamily="ui-monospace, Consolas, monospace"
+        >
+          C#
+        </text>
+      </svg>
+    );
+  }
+
+  if (kind === 'java') {
+    return (
+      <svg viewBox="0 0 16 16" className={className} fill="none" aria-hidden="true">
+        <rect x="1.2" y="2" width="13.6" height="12" rx="2" fill="#f89820" />
+        <text
+          x="8"
+          y="10.7"
+          textAnchor="middle"
+          fill="#141414"
+          fontSize="6.7"
+          fontWeight="800"
+          fontFamily="ui-monospace, Consolas, monospace"
+        >
+          Jv
         </text>
       </svg>
     );
