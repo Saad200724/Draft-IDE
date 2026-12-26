@@ -166,44 +166,9 @@ export function useYjsSync(roomId: string) {
     nodesMap.observe(syncFromYjs);
     edgesMap.observe(syncFromYjs);
 
-    const seedStarter = () => {
-      if (nodesMap.size > 0) return;
-      const starter = DRAFT_TEMPLATES[0];
-      doc.transact(() => {
-        for (const n of starter.nodes) {
-          nodesMap.set(n.id, n as Node<DraftNodeData>);
-        }
-        for (const e of starter.edges) {
-          edgesMap.set(e.id, e);
-        }
-      });
-    };
-
-    let seedFallbackTimer: number | null = null;
     idb.on('synced', () => {
       setLocalSynced(true);
-      if (nodesMap.size > 0) {
-        syncFromYjs();
-        return;
-      }
-
-      let isFreshCreator = false;
-      try {
-        isFreshCreator = sessionStorage.getItem(`draft-created-${roomId}`) === '1';
-      } catch {
-        isFreshCreator = false;
-      }
-
-      if (isFreshCreator) {
-        seedStarter();
-      } else {
-        // Wait briefly for WebRTC/BroadcastChannel peers before seeding a joined room
-        seedFallbackTimer = window.setTimeout(() => {
-          if (nodesMap.size === 0) {
-            seedStarter();
-          }
-        }, 900);
-      }
+      syncFromYjs();
     });
 
     const updatePeers = () => {
@@ -230,9 +195,6 @@ export function useYjsSync(roomId: string) {
     updatePeers();
 
     return () => {
-      if (seedFallbackTimer !== null) {
-        window.clearTimeout(seedFallbackTimer);
-      }
       window.clearInterval(sigTimer);
       conns?.forEach((c) => {
         c.off?.('connect', updateSignalingState);

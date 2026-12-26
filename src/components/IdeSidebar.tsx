@@ -7,6 +7,7 @@ import {
   CopyMinus,
   FilePlus2,
   Files,
+  FolderOpen,
   GitBranch,
   LayoutTemplate,
   Loader2,
@@ -64,6 +65,8 @@ interface IdeSidebarProps {
   onSelectTemplate: (templateId: string) => void;
   onOpenProfile: () => void;
   onOpenPro: () => void;
+  onOpenLocalFiles?: () => void;
+  onOpenGithub?: () => void;
 }
 
 const TAB_ORDER: SidebarTab[] = ['explorer', 'git', 'packages', 'templates'];
@@ -142,6 +145,8 @@ export function IdeSidebar({
   onSelectTemplate,
   onOpenProfile,
   onOpenPro,
+  onOpenLocalFiles,
+  onOpenGithub,
 }: IdeSidebarProps) {
   const [filterText, setFilterText] = useState('');
   const [rootExpanded, setRootExpanded] = useState(true);
@@ -439,7 +444,41 @@ export function IdeSidebar({
 
                 {rootExpanded && (
                   <div className="pb-2">
-                    {filteredNodes.length === 0 ? (
+                    {nodes.length === 0 && !filterText.trim() ? (
+                      <div className="space-y-2 px-3 py-3">
+                        <p className="text-[11.5px] leading-snug text-[#8f8f8f]">
+                          No files in workspace yet.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => onAddNodeInFolder('src', 'python')}
+                          className="flex h-7 w-full items-center justify-center gap-1.5 rounded-[3px] bg-[#0d99ff] px-2.5 text-[11.5px] font-medium text-white transition hover:bg-[#19a0ff]"
+                        >
+                          <FilePlus2 className="h-3.5 w-3.5" />
+                          New File
+                        </button>
+                        {onOpenLocalFiles && (
+                          <button
+                            type="button"
+                            onClick={onOpenLocalFiles}
+                            className="flex h-7 w-full items-center justify-center gap-1.5 rounded-[3px] border border-[#323232] bg-[#222222] px-2.5 text-[11.5px] font-medium text-[#d4d4d4] transition hover:bg-[#2c2c2c] hover:text-white"
+                          >
+                            <FolderOpen className="h-3.5 w-3.5" />
+                            Open Local Files
+                          </button>
+                        )}
+                        {onOpenGithub && (
+                          <button
+                            type="button"
+                            onClick={onOpenGithub}
+                            className="flex h-7 w-full items-center justify-center gap-1.5 rounded-[3px] border border-[#323232] bg-[#222222] px-2.5 text-[11.5px] font-medium text-[#d4d4d4] transition hover:bg-[#2c2c2c] hover:text-white"
+                          >
+                            <GitBranch className="h-3.5 w-3.5" />
+                            Open from GitHub
+                          </button>
+                        )}
+                      </div>
+                    ) : filteredNodes.length === 0 ? (
                       <p className="px-5 py-2 text-[11.5px] text-[#7a7a7a]">No matching files.</p>
                     ) : (
                       <>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -19,7 +19,7 @@ import { CanvasToolbar, type CanvasToolMode } from './components/CanvasToolbar';
 import { CiprPanel } from './components/CiprPanel';
 import { CodeNode } from './components/CodeNode';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
-import { LANGUAGE_META, LANGUAGE_META_MAP } from './components/FileTypeIcon';
+import { LANGUAGE_META, LANGUAGE_META_MAP, inferKindFromPath } from './components/FileTypeIcon';
 import { FocusEditorModal } from './components/FocusEditorModal';
 import { IdeSidebar, type SidebarTab } from './components/IdeSidebar';
 import { Navbar } from './components/Navbar';
@@ -29,6 +29,7 @@ import { ProModal } from './components/ProModal';
 import { ShareModal } from './components/ShareModal';
 import { StatusBar } from './components/StatusBar';
 import { WebPreviewPanel } from './components/WebPreviewPanel';
+import { WelcomeCanvas } from './components/WelcomeCanvas';
 import { DRAFT_TEMPLATES } from './data/templates';
 import {
   applyCiprActions,
@@ -146,6 +147,7 @@ function DraftCanvas() {
     getInstalledPackages()
   );
   const [cursorCoords, setCursorCoords] = useState<{ x: number; y: number } | null>(null);
+  const localFilesInputRef = useRef<HTMLInputElement | null>(null);
 
   const { screenToFlowPosition, flowToScreenPosition, setCenter, fitView } = useReactFlow();
 
@@ -842,6 +844,65 @@ function DraftCanvas() {
     [replaceWorkspace, appendLog, fitView]
   );
 
+  const handleOpenLocalFiles = useCallback(
+    async (fileList: FileList | null) => {
+      if (!fileList || fileList.length === 0) return;
+      const files = Array.from(fileList);
+      if (files.length === 1 && files[0].name.toLowerCase().endsWith('.draft.json')) {
+        handleImportProject(files[0]);
+        return;
+      }
+
+      try {
+        const readResults = await Promise.all(
+          files.map(async (file) => ({
+            name: file.name,
+            code: await file.text(),
+          }))
+        );
+
+        const baseX = nodes.length > 0 ? Math.max(...nodes.map((n) => n.position.x)) + 520 : 60;
+        const created: Node<DraftNodeData>[] = readResults.map((entry, idx) => {
+          const kind = inferKindFromPath(entry.name);
+          const col = idx % 2;
+          const row = Math.floor(idx / 2);
+          return {
+            id: `local-${Date.now().toString(36)}-${idx}`,
+            type: kind === 'note' ? 'noteNode' : 'codeNode',
+            position: { x: baseX + col * 500, y: 60 + row * 400 },
+            data: {
+              kind,
+              title: entry.name,
+              code: entry.code,
+            },
+          };
+        });
+
+        setYNodes((prev) => [...prev, ...created]);
+        if (hasWebProjectFiles(created)) {
+          const firstHtml = created.find((n) => n.data.kind === 'html');
+          if (firstHtml) setPreviewHtmlId(firstHtml.id);
+          setRightPane('preview');
+        }
+        appendLog({
+          sourceTitle: 'Workspace',
+          kind: 'system',
+          level: 'success',
+          message: `Opened ${created.length} local file${created.length === 1 ? '' : 's'}.`,
+        });
+        requestAnimationFrame(() => fitView({ padding: 0.2, duration: 280 }));
+      } catch (err) {
+        appendLog({
+          sourceTitle: 'Workspace',
+          kind: 'system',
+          level: 'error',
+          message: err instanceof Error ? err.message : 'Failed to read local files.',
+        });
+      }
+    },
+    [nodes, setYNodes, handleImportProject, appendLog, fitView]
+  );
+
   // Global IDE & Figma tool shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1257,6 +1318,34 @@ function DraftCanvas() {
         action: () => fitView({ padding: 0.2, duration: 280 }),
       },
       {
+        id: 'open-local-files',
+        label: 'Open Local Files...',
+        category: 'File',
+        keywords: 'import open upload disk',
+        action: () => localFilesInputRef.current?.click(),
+      },
+      {
+        id: 'close-workspace',
+        label: 'Close Workspace (Start Screen)',
+        category: 'Workspace',
+        keywords: 'clear reset empty welcome',
+        action: () => {
+          setExecutions({});
+          setExpandedNodeId(null);
+          setGithubRepo(null);
+          setGithubBranches([]);
+          saveRepoLink(roomId, null);
+          setRightPane('none');
+          replaceWorkspace([], []);
+          appendLog({
+            sourceTitle: 'Workspace',
+            kind: 'system',
+            level: 'info',
+            message: 'Workspace closed. Returned to Start Screen.',
+          });
+        },
+      },
+      {
         id: 'export-json',
         label: 'Export Workspace (.draft.json)',
         category: 'File',
@@ -1320,6 +1409,8 @@ function DraftCanvas() {
     handleExportProject,
     handleSelectTemplate,
     handleFocusNode,
+    replaceWorkspace,
+    roomId,
     fitView,
     appendLog,
   ]);
@@ -1395,6 +1486,11 @@ function DraftCanvas() {
           onSelectTemplate={handleSelectTemplate}
           onOpenProfile={() => setProfileOpen(true)}
           onOpenPro={() => setProOpen(true)}
+          onOpenLocalFiles={() => localFilesInputRef.current?.click()}
+          onOpenGithub={() => {
+            setSidebarOpen(true);
+            setSidebarTab('git');
+          }}
         />
 
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -1444,6 +1540,32 @@ function DraftCanvas() {
                 maskColor="rgba(20, 20, 20, 0.78)"
               />
             </ReactFlow>
+
+            {localSynced && nodes.length === 0 && (
+              <WelcomeCanvas
+                roomId={roomId}
+                onCreateFile={(kind) => handleAddNode(kind)}
+                onOpenLocalFiles={() => localFilesInputRef.current?.click()}
+                onOpenGithub={() => {
+                  setSidebarOpen(true);
+                  setSidebarTab('git');
+                }}
+                onOpenShare={() => setShareOpen(true)}
+                onSelectTemplate={(tpl) => handleSelectTemplate(tpl.id)}
+              />
+            )}
+
+            <input
+              ref={localFilesInputRef}
+              type="file"
+              multiple
+              accept=".py,.js,.jsx,.ts,.tsx,.html,.htm,.css,.cpp,.cc,.cxx,.hpp,.c,.h,.cs,.java,.json,.md,.txt"
+              className="hidden"
+              onChange={(e) => {
+                void handleOpenLocalFiles(e.target.files);
+                e.target.value = '';
+              }}
+            />
 
             <CanvasToolbar
               toolMode={activeToolMode}
