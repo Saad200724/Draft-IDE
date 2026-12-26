@@ -53,7 +53,7 @@ function sendJson(res, statusCode, payload) {
   res.end(JSON.stringify(payload));
 }
 
-export async function compileAndRun({ kind, code, filename, stdin = '' }) {
+export async function compileAndRun({ kind, code, stdin = '' }) {
   const runtime = COMPILED_RUNTIMES[kind];
   if (!runtime) {
     return {
@@ -144,6 +144,16 @@ export async function compileAndRun({ kind, code, filename, stdin = '' }) {
 
 export function createCompilerMiddleware() {
   return async (req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+    if (req.method === 'OPTIONS') {
+      res.statusCode = 204;
+      res.end();
+      return;
+    }
+
     if (req.method !== 'POST') {
       if (typeof next === 'function') {
         next();

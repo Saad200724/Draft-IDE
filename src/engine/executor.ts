@@ -1,5 +1,6 @@
 import type { Edge, Node } from '@xyflow/react';
 import { isCompiledKind } from '../components/FileTypeIcon';
+import { apiUrl } from './apiConfig';
 import type { CompiledNodeKind, DraftNodeData, ExecutionResult, PyodideState } from '../types/draft';
 
 interface PyodideInterface {
@@ -385,7 +386,7 @@ export async function runCompiledLanguage(
   onStatus?.(`Compiling ${kind.toUpperCase()}...`);
 
   try {
-    const res = await fetch('/api/compile', {
+    const res = await fetch(apiUrl('/api/compile'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind, code, filename, stdin }),

@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/api/agent/status", "destination": "/api/agent?status=1" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ]
+}

@@ -99,6 +99,25 @@ Build for production:
 npm run build
 ```
 
+### Vercel Deployment (Web + Serverless API)
+
+Import this repo into Vercel (`vercel.json` is pre-configured to rewrite `/api/agent/status` and SPA routes). Add these Environment Variables:
+
+| Variable | Purpose |
+| :--- | :--- |
+| `GEMINI_API_KEY` | Optional server-side key for **Cipr AI** (students can still use BYOK in the UI) |
+| `VITE_SIGNALING_URL` | Production WebSocket relay URL from deploying `server/signaling.mjs` on Render/Railway/Fly (`wss://...`) |
+| `VITE_API_BASE_URL` | Leave empty on Vercel; set to your deployed Vercel URL when packaging standalone mobile clients |
+
+### Windows Desktop App (`.exe`)
+
+Draft ships as a native Windows app powered by **Electron** with an embedded local HTTP/WebSocket server (`127.0.0.1:41730`), so **local + LAN multiplayer** and offline IndexedDB persistence work out of the box:
+
+```bash
+npm run electron:dev   # Build & launch desktop window locally
+npm run dist:win       # Output NSIS installer + Portable .exe into release/
+```
+
 ### Keyboard Shortcuts
 
 | Shortcut | Action |

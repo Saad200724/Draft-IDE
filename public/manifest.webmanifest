@@ -1,0 +1,17 @@
+{
+  "name": "Draft IDE",
+  "short_name": "Draft",
+  "description": "Zero-setup, offline-first multiplayer spatial coding and STEM IDE.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#141414",
+  "theme_color": "#141414",
+  "icons": [
+    {
+      "src": "/draft-bolt-white.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

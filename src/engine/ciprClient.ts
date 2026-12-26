@@ -1,5 +1,6 @@
 import type { Edge, Node } from '@xyflow/react';
 import { defaultExtensionForKind, splitFilePath } from '../components/FileTypeIcon';
+import { apiUrl } from './apiConfig';
 import { getTopologicalOrder } from './executor';
 import type {
   CiprAction,
@@ -197,7 +198,7 @@ export async function fetchCiprServerStatus(): Promise<{
   defaultModel: string;
 }> {
   try {
-    const res = await fetch('/api/agent/status');
+    const res = await fetch(apiUrl('/api/agent/status'));
     if (!res.ok) return { reachable: false, hasServerKey: false, defaultModel: DEFAULT_CIPR_MODEL };
     const data = (await res.json()) as {
       hasServerKey?: boolean;
@@ -325,7 +326,7 @@ export async function askCipr(params: {
   | { ok: false; error: string; needsKey?: boolean }
 > {
   try {
-    const res = await fetch('/api/agent', {
+    const res = await fetch(apiUrl('/api/agent'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

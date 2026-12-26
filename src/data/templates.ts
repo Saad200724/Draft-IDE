@@ -364,8 +364,37 @@ public class Calculator {
 }`,
         },
       },
+      {
+        id: 'vis-cpp-1',
+        type: 'codeNode',
+        position: { x: 40, y: 650 },
+        data: {
+          kind: 'visualizer',
+          title: 'views/cpp_stats.view.js',
+          code: `if (!input) return null;
+
+const avg = Number(input.avg ?? 0);
+const peak = Number(input.peak ?? 0);
+const count = Number(input.count ?? 0);
+
+return {
+  __visual: 'bar',
+  title: 'C++ Score Stats (Live)',
+  subtitle: 'Streamed from systems/stats.cpp stdout JSON',
+  metrics: [
+    { label: 'Average', value: avg.toFixed(1) },
+    { label: 'Peak', value: String(peak) },
+    { label: 'Count', value: String(count) },
+  ],
+  bars: [
+    { label: 'Average', value: avg, color: '#0d99ff' },
+    { label: 'Peak', value: peak, color: '#4ec9b0' },
+  ],
+};`,
+        },
+      },
     ],
-    edges: [],
+    edges: [{ id: 'e-cpp-vis', source: 'cpp-1', target: 'vis-cpp-1' }],
   },
   {
     id: 'peer-study-debug',

@@ -4,6 +4,7 @@ import * as Y from 'yjs';
 import { IndexeddbPersistence } from 'y-indexeddb';
 import { WebrtcProvider } from 'y-webrtc';
 import { DRAFT_TEMPLATES } from '../data/templates';
+import { getConfiguredSignalingUrls, isLocalOrLanHost } from '../engine/apiConfig';
 import type { DraftNodeData, PeerPresence, UserProfile } from '../types/draft';
 
 export const PEER_COLORS = [
@@ -63,9 +64,15 @@ export function getOrCreateRoomId(): string {
 }
 
 function getSignalingUrls(): string[] {
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const localRelay = `${protocol}//${window.location.host}/yjs-signaling`;
-  return [localRelay, 'wss://y-webrtc-eu.fly.dev'];
+  const configured = getConfiguredSignalingUrls();
+  const urls: string[] = [];
+  if (isLocalOrLanHost()) {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    urls.push(`${protocol}//${window.location.host}/yjs-signaling`);
+  }
+  urls.push(...configured);
+  urls.push('wss://y-webrtc-eu.fly.dev');
+  return Array.from(new Set(urls));
 }
 
 export function useYjsSync(roomId: string) {

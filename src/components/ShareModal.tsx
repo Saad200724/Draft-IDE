@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { ExternalLink, Radio, Users, Wifi, X } from 'lucide-react';
+import { apiUrl } from '../engine/apiConfig';
 import type { PeerPresence, UserProfile } from '../types/draft';
 import { CopyActionButton } from './CopyActionButton';
 import { ModalDialog } from './ModalDialog';
@@ -34,7 +35,7 @@ export function ShareModal({
     if (!open) return;
     setJoinInput(roomId);
 
-    fetch('/api/network-info')
+    fetch(apiUrl('/api/network-info'))
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { lanOrigins?: string[] } | null) => {
         if (data && Array.isArray(data.lanOrigins)) {
