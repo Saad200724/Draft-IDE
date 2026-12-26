@@ -4,6 +4,7 @@ import {
   BackgroundVariant,
   Controls,
   EdgeChangeset,
+  MarkerType,
   MiniMap,
   NodeChangeset,
   ReactFlow,
@@ -255,7 +256,13 @@ function DraftCanvas() {
 
   const handleConnect = useCallback(
     (connection: Connection) => {
-      if (!connection.source || !connection.target) return;
+      if (!connection.source || !connection.target || connection.source === connection.target) return;
+      const alreadyExists = edges.some(
+        (e) => e.source === connection.source && e.target === connection.target
+      );
+      if (alreadyExists) return;
+      const srcTitle = nodes.find((n) => n.id === connection.source)?.data.title ?? connection.source;
+      const tgtTitle = nodes.find((n) => n.id === connection.target)?.data.title ?? connection.target;
       const newEdge: Edge = {
         id: `e-${connection.source}-${connection.target}-${Date.now()}`,
         source: connection.source,
@@ -266,10 +273,42 @@ function DraftCanvas() {
         sourceTitle: 'Canvas',
         kind: 'system',
         level: 'info',
-        message: 'Connected wire between frames.',
+        message: `Connected ${srcTitle} → ${tgtTitle}.`,
       });
     },
-    [setYEdges, appendLog]
+    [edges, nodes, setYEdges, appendLog]
+  );
+
+  const handleToggleConnection = useCallback(
+    (sourceId: string, targetId: string) => {
+      if (!sourceId || !targetId || sourceId === targetId) return;
+      const existing = edges.find((e) => e.source === sourceId && e.target === targetId);
+      const srcTitle = nodes.find((n) => n.id === sourceId)?.data.title ?? sourceId;
+      const tgtTitle = nodes.find((n) => n.id === targetId)?.data.title ?? targetId;
+      if (existing) {
+        setYEdges((prev) => prev.filter((e) => e.id !== existing.id));
+        appendLog({
+          sourceTitle: 'Canvas',
+          kind: 'system',
+          level: 'info',
+          message: `Disconnected ${srcTitle} → ${tgtTitle}.`,
+        });
+      } else {
+        const newEdge: Edge = {
+          id: `e-${sourceId}-${targetId}-${Date.now()}`,
+          source: sourceId,
+          target: targetId,
+        };
+        setYEdges((prev) => addEdge(newEdge, prev));
+        appendLog({
+          sourceTitle: 'Canvas',
+          kind: 'system',
+          level: 'success',
+          message: `Connected ${srcTitle} → ${tgtTitle}.`,
+        });
+      }
+    },
+    [edges, nodes, setYEdges, appendLog]
   );
 
   const handleRemoveEdge = useCallback(
@@ -1116,6 +1155,14 @@ function DraftCanvas() {
   const enrichedNodes = useMemo(() => {
     return nodes.map((node) => {
       const { titles } = getUpstreamInfo(node.id, nodes, edges);
+      const connectTargets = nodes
+        .filter((other) => other.id !== node.id && other.data.kind !== 'note')
+        .map((other) => ({
+          id: other.id,
+          title: other.data.title,
+          kind: other.data.kind,
+          connected: edges.some((e) => e.source === node.id && e.target === other.id),
+        }));
       return {
         ...node,
         data: {
@@ -1124,6 +1171,7 @@ function DraftCanvas() {
           hasUpstream: titles.length > 0,
           upstreamTitle: titles[0],
           upstreamTitles: titles,
+          connectTargets,
           callbacks: {
             onCodeChange: handleCodeChange,
             onTitleChange: handleTitleChange,
@@ -1132,6 +1180,7 @@ function DraftCanvas() {
             onDuplicateNode: handleDuplicateNode,
             onExpandNode: (nid: string) => setExpandedNodeId(nid),
             onAskCipr: handleAskCiprFromNode,
+            onToggleConnection: handleToggleConnection,
           },
         },
       };
@@ -1147,18 +1196,28 @@ function DraftCanvas() {
     handleDeleteNode,
     handleDuplicateNode,
     handleAskCiprFromNode,
+    handleToggleConnection,
   ]);
 
   const styledEdges = useMemo(
     () =>
-      edges.map((edge) => ({
-        ...edge,
-        animated: isRunningPipeline,
-        style: {
-          stroke: edge.selected ? '#0d99ff' : '#525252',
-          strokeWidth: edge.selected ? 2 : 1.5,
-        },
-      })),
+      edges.map((edge) => {
+        const stroke = edge.selected ? '#0d99ff' : '#7a7a7a';
+        return {
+          ...edge,
+          animated: isRunningPipeline,
+          markerEnd: {
+            type: MarkerType.ArrowClosed,
+            width: 16,
+            height: 16,
+            color: stroke,
+          },
+          style: {
+            stroke,
+            strokeWidth: edge.selected ? 2.2 : 1.75,
+          },
+        };
+      }),
     [edges, isRunningPipeline]
   );
 
@@ -1514,8 +1573,19 @@ function DraftCanvas() {
               onConnect={handleConnect}
               fitView
               fitViewOptions={{ padding: 0.24 }}
+              connectionLineStyle={{
+                stroke: '#0d99ff',
+                strokeWidth: 2,
+                strokeDasharray: '5 4',
+              }}
               defaultEdgeOptions={{
-                style: { stroke: '#525252', strokeWidth: 1.5 },
+                style: { stroke: '#7a7a7a', strokeWidth: 1.75 },
+                markerEnd: {
+                  type: MarkerType.ArrowClosed,
+                  width: 16,
+                  height: 16,
+                  color: '#7a7a7a',
+                },
               }}
             >
               <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#282828" />

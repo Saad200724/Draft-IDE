@@ -46,6 +46,10 @@ export function attachYjsSignaling(httpServer, pathPrefix = '/yjs-signaling') {
     }
   };
 
+  wss.on('error', () => {
+    // Prevent unhandled WebSocketServer errors from crashing the host process
+  });
+
   wss.on('connection', (conn) => {
     /** @type {Set<string>} */
     const subscribedTopics = new Set();
@@ -73,6 +77,11 @@ export function attachYjsSignaling(httpServer, pathPrefix = '/yjs-signaling') {
 
     conn.on('pong', () => {
       pongReceived = true;
+    });
+
+    conn.on('error', () => {
+      closed = true;
+      clearInterval(pingInterval);
     });
 
     conn.on('close', () => {
@@ -142,9 +151,17 @@ export function attachYjsSignaling(httpServer, pathPrefix = '/yjs-signaling') {
   const onUpgrade = (request, socket, head) => {
     const rawUrl = request.url || '';
     if (!rawUrl.startsWith(pathPrefix)) return;
-    wss.handleUpgrade(request, socket, head, (ws) => {
-      wss.emit('connection', ws, request);
-    });
+    try {
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        wss.emit('connection', ws, request);
+      });
+    } catch {
+      try {
+        socket.destroy();
+      } catch {
+        // Ignore socket teardown errors
+      }
+    }
   };
 
   httpServer.on('upgrade', onUpgrade);

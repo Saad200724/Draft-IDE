@@ -1,12 +1,17 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  Copy,
   Download,
   Globe,
+  Minus,
   PanelBottom,
   PanelLeft,
   Search,
+  Square,
   Upload,
+  X,
 } from 'lucide-react';
+import { getDesktopBridge } from '../engine/apiConfig';
 import { CiprIcon } from './CiprIcon';
 import type { PeerPresence, UserProfile } from '../types/draft';
 
@@ -54,9 +59,28 @@ export function Navbar({
   onOpenPro,
 }: NavbarProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const desktop = getDesktopBridge();
+  const [isMaximized, setIsMaximized] = useState(false);
+
+  useEffect(() => {
+    if (!desktop) return;
+    let active = true;
+    void desktop.isMaximized?.().then((val) => {
+      if (active) setIsMaximized(Boolean(val));
+    });
+    const unsubscribe = desktop.onMaximizedChange?.((val) => setIsMaximized(val));
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [desktop]);
 
   return (
-    <header className="z-20 flex h-[38px] shrink-0 items-center justify-between gap-2 border-b border-[#2b2b2b] bg-[#181818] px-3">
+    <header
+      className={`z-20 flex h-[38px] shrink-0 items-center justify-between gap-2 border-b border-[#2b2b2b] bg-[#181818] pl-3 ${
+        desktop ? 'electron-drag pr-0' : 'pr-3'
+      }`}
+    >
       {/* Left: Prominent cropped transparent white Draft logo + room breadcrumb */}
       <div className="flex min-w-0 items-center gap-2.5">
         <img
@@ -83,7 +107,7 @@ export function Navbar({
           }}
         />
 
-        <div className="ml-0.5 hidden items-center gap-0.5 lg:flex">
+        <div className="electron-no-drag ml-0.5 hidden items-center gap-0.5 lg:flex">
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
@@ -109,7 +133,7 @@ export function Navbar({
       <button
         type="button"
         onClick={onOpenPalette}
-        className="flex h-[24px] w-[190px] min-w-0 items-center justify-between gap-2 rounded-[5px] border border-[#383838] bg-[#242424] px-2.5 text-[11.5px] text-[#9d9d9d] transition hover:border-[#4f4f4f] hover:bg-[#2a2a2a] hover:text-[#d4d4d4] sm:w-[280px] md:w-[360px]"
+        className="electron-no-drag flex h-[24px] w-[190px] min-w-0 items-center justify-between gap-2 rounded-[5px] border border-[#383838] bg-[#242424] px-2.5 text-[11.5px] text-[#9d9d9d] transition hover:border-[#4f4f4f] hover:bg-[#2a2a2a] hover:text-[#d4d4d4] sm:w-[280px] md:w-[360px]"
         title="Search or run command (Ctrl+K)"
       >
         <span className="flex min-w-0 items-center gap-1.5">
@@ -123,8 +147,8 @@ export function Navbar({
         </kbd>
       </button>
 
-      {/* Right: Layout Toggles, Avatar Stack, Plans, Share (opens ShareModal) */}
-      <div className="flex shrink-0 items-center gap-1.5">
+      {/* Right: Layout Toggles, Avatar Stack, Plans, Share (opens ShareModal), Desktop Controls */}
+      <div className="electron-no-drag flex h-full shrink-0 items-center gap-1.5">
         <div className="flex items-center gap-0.5">
           <button
             type="button"
@@ -237,6 +261,42 @@ export function Navbar({
             </span>
           )}
         </button>
+
+        {desktop && (
+          <div className="ml-1 flex h-full items-stretch border-l border-[#2a2a2a]">
+            <button
+              type="button"
+              onClick={() => desktop.minimize?.()}
+              title="Minimize window"
+              aria-label="Minimize window"
+              className="flex w-[42px] items-center justify-center text-[#b5b5b5] transition hover:bg-[#2c2c2c] hover:text-white"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => desktop.toggleMaximize?.()}
+              title={isMaximized ? 'Restore window' : 'Maximize window'}
+              aria-label={isMaximized ? 'Restore window' : 'Maximize window'}
+              className="flex w-[42px] items-center justify-center text-[#b5b5b5] transition hover:bg-[#2c2c2c] hover:text-white"
+            >
+              {isMaximized ? (
+                <Copy className="h-3 w-3" />
+              ) : (
+                <Square className="h-3 w-3" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => desktop.close?.()}
+              title="Close window"
+              aria-label="Close window"
+              className="flex w-[44px] items-center justify-center text-[#b5b5b5] transition hover:bg-[#e81123] hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

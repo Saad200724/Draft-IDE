@@ -2,19 +2,30 @@ import { memo, useEffect, useRef, useState } from 'react';
 import Editor from '@monaco-editor/react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import {
-  Play,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronsUpDown,
+  CopyPlus,
+  Link2,
   Loader2,
   Maximize2,
-  CopyPlus,
-  ChevronsUpDown,
+  Minus,
+  Play,
   X,
 } from 'lucide-react';
 import { CiprIcon } from './CiprIcon';
 import { CopyActionButton } from './CopyActionButton';
 import { FileTypeIcon, getMonacoLanguage, getRuntimeLabel, splitFilePath } from './FileTypeIcon';
 import { isVisualOutputSpec, VisualPreview } from './VisualPreview';
-import { ChevronRight } from 'lucide-react';
-import type { CiprMode, DraftNodeData } from '../types/draft';
+import type { CiprMode, DraftNodeData, DraftNodeKind } from '../types/draft';
+
+export interface ConnectTargetOption {
+  id: string;
+  title: string;
+  kind: DraftNodeKind;
+  connected: boolean;
+}
 
 export interface CodeNodeCallbacks {
   onCodeChange: (id: string, code: string) => void;
@@ -24,10 +35,14 @@ export interface CodeNodeCallbacks {
   onDuplicateNode: (id: string) => void;
   onExpandNode: (id: string) => void;
   onAskCipr?: (id: string, preset?: { mode: CiprMode; prompt?: string }) => void;
+  onToggleConnection?: (sourceId: string, targetId: string) => void;
 }
 
 type CodeNodeProps = NodeProps & {
-  data: DraftNodeData & { callbacks?: CodeNodeCallbacks };
+  data: DraftNodeData & {
+    callbacks?: CodeNodeCallbacks;
+    connectTargets?: ConnectTargetOption[];
+  };
 };
 
 function formatValue(val: unknown): string {
@@ -47,7 +62,23 @@ export const CodeNode = memo(function CodeNode({ id, data, selected }: CodeNodeP
   const exec = data.execution;
   const isRunning = exec?.status === 'running';
   const callbacks = data.callbacks;
+  const connectTargets = data.connectTargets ?? [];
+  const connectedCount = connectTargets.filter((t) => t.connected).length;
   const [tall, setTall] = useState(false);
+  const [minimized, setMinimized] = useState(false);
+  const [connectOpen, setConnectOpen] = useState(false);
+  const connectRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!connectOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (connectRef.current && !connectRef.current.contains(e.target as Node)) {
+        setConnectOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onOutside);
+    return () => window.removeEventListener('mousedown', onOutside);
+  }, [connectOpen]);
 
   const runRef = useRef<(() => void) | null>(null);
   useEffect(() => {
@@ -113,15 +144,26 @@ export const CodeNode = memo(function CodeNode({ id, data, selected }: CodeNodeP
           </>
         )}
 
-        {/* Figma Prototype Target Handle */}
+        {/* Labeled Target (IN) Handle */}
         <Handle
           type="target"
           position={Position.Left}
-          className="!h-2.5 !w-2.5 !rounded-full !border-[1.5px] !border-[#6e6e6e] !bg-[#1e1e1e] hover:!border-[#0d99ff] hover:!bg-[#0d99ff]"
+          title="IN — Drop a wire here from another frame's OUT port"
+          className="!h-3.5 !w-3.5 !rounded-full !border-2 !border-[#7a7a7a] !bg-[#141414] hover:!border-[#0d99ff] hover:!bg-[#0d99ff]"
         />
+        <span
+          className="pointer-events-none absolute -left-[31px] top-1/2 -translate-y-1/2 select-none rounded-[2px] border border-[#2d2d2d] bg-[#181818]/90 px-1 py-[1px] font-mono text-[8.5px] font-semibold tracking-wider text-[#7a7a7a]"
+          aria-hidden="true"
+        >
+          IN
+        </span>
 
         {/* VS Code 30px Editor Tab Strip */}
-        <div className="flex h-[30px] items-center justify-between border-b border-[#2b2b2b] bg-[#252526] pr-1">
+        <div
+          className={`flex h-[30px] items-center justify-between bg-[#252526] pr-1 ${
+            minimized ? 'rounded-[3px]' : 'rounded-t-[3px] border-b border-[#2b2b2b]'
+          }`}
+        >
           <div className="flex h-full min-w-0 max-w-[235px] items-center gap-1.5 border-r border-r-[#2b2b2b] border-t-2 border-t-[#0d99ff] bg-[#1e1e1e] px-2.5">
             <FileTypeIcon kind={data.kind} filename={data.title} className="h-3.5 w-3.5 shrink-0" />
             <input
@@ -182,6 +224,95 @@ export const CodeNode = memo(function CodeNode({ id, data, selected }: CodeNodeP
             >
               <CiprIcon className="h-3.5 w-3.5" />
             </button>
+            <div ref={connectRef} className="nodrag relative">
+              <button
+                type="button"
+                onClick={() => setConnectOpen((prev) => !prev)}
+                title="Connect output (OUT → IN) to another frame"
+                aria-label={`Connect ${data.title} to another frame`}
+                aria-expanded={connectOpen}
+                className={`relative flex h-[22px] items-center gap-0.5 rounded-[3px] px-1 text-[10px] transition ${
+                  connectOpen || connectedCount > 0
+                    ? 'bg-[#0d99ff]/15 text-[#4db8ff] hover:bg-[#0d99ff]/25'
+                    : 'text-[#8c8c8c] hover:bg-[#333333] hover:text-[#e5e5e5]'
+                }`}
+              >
+                <Link2 className="h-3 w-3" />
+                {connectedCount > 0 && (
+                  <span className="font-mono text-[9.5px] font-semibold tabular-nums">
+                    {connectedCount}
+                  </span>
+                )}
+              </button>
+
+              {connectOpen && (
+                <div className="nodrag nowheel absolute right-0 top-[28px] z-50 w-[264px] rounded-[6px] border border-[#3a3a3a] bg-[#202021] p-2 shadow-[0_12px_32px_rgba(0,0,0,0.6)]">
+                  <div className="mb-1.5 flex items-center justify-between border-b border-[#2e2e2e] pb-1">
+                    <span className="text-[10.5px] font-semibold text-[#e5e5e5]">
+                      Connect output →
+                    </span>
+                    <span className="truncate font-mono text-[9.5px] text-[#7a7a7a]">
+                      {basename}
+                    </span>
+                  </div>
+
+                  {connectTargets.length === 0 ? (
+                    <p className="py-2 text-[11px] text-[#858585]">
+                      Add another frame on the canvas to wire them together.
+                    </p>
+                  ) : (
+                    <div className="ide-scroll max-h-40 space-y-0.5 overflow-y-auto">
+                      {connectTargets.map((target) => {
+                        const targetBase = splitFilePath(target.title).basename;
+                        return (
+                          <button
+                            key={target.id}
+                            type="button"
+                            onClick={() => callbacks?.onToggleConnection?.(id, target.id)}
+                            className={`flex w-full items-center justify-between gap-2 rounded-[4px] px-2 py-1.5 text-left text-[11px] transition ${
+                              target.connected
+                                ? 'bg-[#0d99ff]/15 text-white hover:bg-[#0d99ff]/25'
+                                : 'text-[#cccccc] hover:bg-[#2c2c2e]'
+                            }`}
+                          >
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <FileTypeIcon
+                                kind={target.kind}
+                                filename={target.title}
+                                className="h-3.5 w-3.5 shrink-0"
+                              />
+                              <span className="truncate font-mono">{targetBase}</span>
+                            </span>
+                            {target.connected ? (
+                              <Check className="h-3.5 w-3.5 shrink-0 text-[#4db8ff]" />
+                            ) : (
+                              <span className="shrink-0 text-[9.5px] text-[#7a7a7a]">Wire</span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <p className="mt-2 border-t border-[#2e2e2e] pt-1.5 text-[9.5px] leading-snug text-[#808080]">
+                    Drag <strong className="text-[#a6a6a6]">OUT</strong> (right) →{' '}
+                    <strong className="text-[#a6a6a6]">IN</strong> (left), or click above. Output
+                    passes into <code className="text-[#9cdcfe]">input_data</code> (Python),{' '}
+                    <code className="text-[#9cdcfe]">input</code> (JS), or{' '}
+                    <code className="text-[#9cdcfe]">stdin</code> (C/C++/Java/C#).
+                  </p>
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setMinimized((prev) => !prev)}
+              title={minimized ? 'Expand frame' : 'Minimize frame'}
+              aria-label={minimized ? `Expand ${data.title}` : `Minimize ${data.title}`}
+              className="nodrag flex h-[22px] w-[22px] items-center justify-center rounded-[3px] text-[#8c8c8c] transition hover:bg-[#333333] hover:text-[#e5e5e5]"
+            >
+              {minimized ? <ChevronDown className="h-3.5 w-3.5" /> : <Minus className="h-3.5 w-3.5" />}
+            </button>
             <button
               type="button"
               onClick={() => callbacks?.onExpandNode(id)}
@@ -191,15 +322,17 @@ export const CodeNode = memo(function CodeNode({ id, data, selected }: CodeNodeP
             >
               <Maximize2 className="h-3 w-3" />
             </button>
-            <button
-              type="button"
-              onClick={() => setTall((prev) => !prev)}
-              title={tall ? 'Compact height' : 'Expand height'}
-              aria-label="Toggle editor height"
-              className="nodrag flex h-[22px] w-[22px] items-center justify-center rounded-[3px] text-[#8c8c8c] transition hover:bg-[#333333] hover:text-[#e5e5e5]"
-            >
-              <ChevronsUpDown className="h-3 w-3" />
-            </button>
+            {!minimized && (
+              <button
+                type="button"
+                onClick={() => setTall((prev) => !prev)}
+                title={tall ? 'Compact height' : 'Expand height'}
+                aria-label="Toggle editor height"
+                className="nodrag flex h-[22px] w-[22px] items-center justify-center rounded-[3px] text-[#8c8c8c] transition hover:bg-[#333333] hover:text-[#e5e5e5]"
+              >
+                <ChevronsUpDown className="h-3 w-3" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => callbacks?.onDuplicateNode(id)}
@@ -227,7 +360,9 @@ export const CodeNode = memo(function CodeNode({ id, data, selected }: CodeNodeP
           </div>
         </div>
 
-        {/* VS Code Breadcrumb Strip */}
+        {!minimized && (
+          <>
+            {/* VS Code Breadcrumb Strip */}
         <div className="flex h-5 items-center gap-0.5 overflow-hidden border-b border-[#252526] bg-[#1e1e1e] px-2.5 text-[10.5px] text-[#858585]">
           {segments.map((seg, i) => {
             const isLast = i === segments.length - 1;
@@ -374,13 +509,22 @@ export const CodeNode = memo(function CodeNode({ id, data, selected }: CodeNodeP
             </div>
           )}
         </div>
+          </>
+        )}
 
-        {/* Figma Prototype Source Handle */}
+        {/* Labeled Source (OUT) Handle */}
         <Handle
           type="source"
           position={Position.Right}
-          className="!h-2.5 !w-2.5 !rounded-full !border-[1.5px] !border-[#6e6e6e] !bg-[#1e1e1e] hover:!border-[#0d99ff] hover:!bg-[#0d99ff]"
+          title="OUT — Drag to another frame's IN port to pass output"
+          className="!h-3.5 !w-3.5 !rounded-full !border-2 !border-[#0d99ff] !bg-[#141414] hover:!bg-[#0d99ff]"
         />
+        <span
+          className="pointer-events-none absolute -right-[38px] top-1/2 -translate-y-1/2 select-none rounded-[2px] border border-[#0d99ff]/40 bg-[#181818]/90 px-1 py-[1px] font-mono text-[8.5px] font-semibold tracking-wider text-[#4db8ff]"
+          aria-hidden="true"
+        >
+          OUT
+        </span>
       </div>
     </div>
   );

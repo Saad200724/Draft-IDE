@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BrowserWindow, app, shell } from 'electron';
+import { BrowserWindow, app, ipcMain, screen, shell } from 'electron';
 import { createCiprMiddleware } from '../server/ciprAgent.mjs';
 import { createCompilerMiddleware } from '../server/compilerProxy.mjs';
 import { attachYjsSignaling, getLanOriginUrls } from '../server/yjsSignaling.mjs';
@@ -28,6 +28,29 @@ const MIME_TYPES = {
   '.wasm': 'application/wasm',
   '.map': 'application/json; charset=utf-8',
 };
+
+function logCrash(label, detail) {
+  try {
+    const logPath = path.join(app.getPath('userData'), 'draft-crash.log');
+    const text =
+      detail instanceof Error
+        ? `${detail.name}: ${detail.message}\n${detail.stack || ''}`
+        : typeof detail === 'string'
+        ? detail
+        : JSON.stringify(detail);
+    fs.appendFileSync(logPath, `[${new Date().toISOString()}] ${label}: ${text}\n`, 'utf8');
+  } catch {
+    // Never throw inside crash logger
+  }
+}
+
+process.on('uncaughtException', (err) => {
+  logCrash('uncaughtException', err);
+});
+
+process.on('unhandledRejection', (reason) => {
+  logCrash('unhandledRejection', reason);
+});
 
 function readDotEnvKey(filePath) {
   try {
@@ -62,7 +85,16 @@ function getGeminiApiKey() {
 }
 
 function sendStaticFile(distDir, reqPath, res) {
-  const safePath = path.normalize(decodeURIComponent(reqPath)).replace(/^(\.\.(\/|\\|$))+/, '');
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(reqPath || '/');
+  } catch {
+    res.statusCode = 400;
+    res.end('Bad Request');
+    return;
+  }
+
+  const safePath = path.normalize(decodedPath).replace(/^(\.\.(\/|\\|$))+/, '');
   let target = path.join(distDir, safePath === '/' || safePath === '\\' ? 'index.html' : safePath);
 
   if (!target.startsWith(distDir)) {
@@ -71,14 +103,31 @@ function sendStaticFile(distDir, reqPath, res) {
     return;
   }
 
-  if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) {
-    target = path.join(distDir, 'index.html');
+  try {
+    if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) {
+      target = path.join(distDir, 'index.html');
+    }
+  } catch {
+    res.statusCode = 404;
+    res.end('Not Found');
+    return;
   }
 
   const ext = path.extname(target).toLowerCase();
   res.statusCode = 200;
   res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
-  fs.createReadStream(target).pipe(res);
+
+  const stream = fs.createReadStream(target);
+  stream.on('error', (err) => {
+    logCrash('staticStreamError', err);
+    if (!res.headersSent) {
+      res.statusCode = 500;
+      res.end('Internal Server Error');
+    } else {
+      res.end();
+    }
+  });
+  stream.pipe(res);
 }
 
 function startEmbeddedServer(distDir) {
@@ -87,35 +136,54 @@ function startEmbeddedServer(distDir) {
   let boundPort = DEFAULT_PORT;
 
   const server = http.createServer((req, res) => {
+    req.on('error', () => {});
+    res.on('error', () => {});
+
     const rawUrl = req.url || '/';
     const [pathname, query = ''] = rawUrl.split('?');
 
-    if (pathname === '/api/network-info' && req.method === 'GET') {
-      res.statusCode = 200;
-      res.setHeader('Access-Control-Allow-Origin', '*');
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ lanOrigins: getLanOriginUrls(boundPort) }));
-      return;
-    }
+    try {
+      if (pathname === '/api/network-info' && req.method === 'GET') {
+        res.statusCode = 200;
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ lanOrigins: getLanOriginUrls(boundPort) }));
+        return;
+      }
 
-    if (pathname === '/api/agent' || pathname === '/api/agent/status') {
-      req.url = pathname.endsWith('/status') ? '/status' : query ? `/?${query}` : '/';
-      void ciprMiddleware(req, res);
-      return;
-    }
+      if (pathname === '/api/agent' || pathname === '/api/agent/status') {
+        req.url = pathname.endsWith('/status') ? '/status' : query ? `/?${query}` : '/';
+        void ciprMiddleware(req, res);
+        return;
+      }
 
-    if (pathname === '/api/compile') {
-      void compilerMiddleware(req, res);
-      return;
-    }
+      if (pathname === '/api/compile') {
+        void compilerMiddleware(req, res);
+        return;
+      }
 
-    if (req.method === 'GET' || req.method === 'HEAD') {
-      sendStaticFile(distDir, pathname, res);
-      return;
-    }
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        sendStaticFile(distDir, pathname, res);
+        return;
+      }
 
-    res.statusCode = 404;
-    res.end('Not Found');
+      res.statusCode = 404;
+      res.end('Not Found');
+    } catch (err) {
+      logCrash('httpHandlerError', err);
+      if (!res.headersSent) {
+        res.statusCode = 500;
+        res.end('Internal Server Error');
+      }
+    }
+  });
+
+  server.on('clientError', (_err, socket) => {
+    try {
+      if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
+    } catch {
+      // Ignore socket close error
+    }
   });
 
   attachYjsSignaling(server, '/yjs-signaling');
@@ -133,6 +201,9 @@ function startEmbeddedServer(distDir) {
       server.once('error', onError);
       server.listen(port, '0.0.0.0', () => {
         server.off('error', onError);
+        server.on('error', (err) => {
+          logCrash('serverRuntimeError', err);
+        });
         const addr = server.address();
         boundPort = typeof addr === 'object' && addr ? addr.port : port;
         resolve({ server, port: boundPort });
@@ -144,17 +215,28 @@ function startEmbeddedServer(distDir) {
 
 let embeddedServer = null;
 let serverPort = DEFAULT_PORT;
+let mainWindow = null;
 
 function createMainWindow() {
   const iconPath = path.join(app.getAppPath(), 'build', 'icon.ico');
+  const { workAreaSize } = screen.getPrimaryDisplay();
+  const winWidth = Math.max(960, Math.min(1360, workAreaSize.width - 40));
+  const winHeight = Math.max(620, Math.min(840, workAreaSize.height - 40));
+
   const win = new BrowserWindow({
-    width: 1360,
-    height: 860,
-    minWidth: 960,
-    minHeight: 620,
+    width: winWidth,
+    height: winHeight,
+    minWidth: 920,
+    minHeight: 580,
     title: 'Draft IDE',
     backgroundColor: '#141414',
+    frame: true,
+    titleBarStyle: 'hidden',
     autoHideMenuBar: true,
+    minimizable: true,
+    maximizable: true,
+    closable: true,
+    resizable: true,
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -164,18 +246,44 @@ function createMainWindow() {
     },
   });
 
+  mainWindow = win;
+
+  win.on('maximize', () => {
+    if (!win.isDestroyed()) win.webContents.send('draft-win:maximized-changed', true);
+  });
+  win.on('unmaximize', () => {
+    if (!win.isDestroyed()) win.webContents.send('draft-win:maximized-changed', false);
+  });
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+  });
+
   const localOrigin = `http://127.0.0.1:${serverPort}`;
   const altLocalOrigin = `http://localhost:${serverPort}`;
+
+  win.webContents.on('render-process-gone', (_event, details) => {
+    logCrash('render-process-gone', details);
+    if (details.reason !== 'clean-exit' && !win.isDestroyed()) {
+      setTimeout(() => {
+        if (!win.isDestroyed()) {
+          void win.loadURL(localOrigin);
+        }
+      }, 500);
+    }
+  });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(localOrigin) || url.startsWith(altLocalOrigin) || url.startsWith('blob:')) {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
-          width: 1200,
-          height: 780,
+          width: Math.min(1200, workAreaSize.width - 80),
+          height: Math.min(780, workAreaSize.height - 80),
           backgroundColor: '#141414',
           autoHideMenuBar: true,
+          minimizable: true,
+          maximizable: true,
+          closable: true,
           icon: fs.existsSync(iconPath) ? iconPath : undefined,
           webPreferences: {
             preload: path.join(__dirname, 'preload.cjs'),
@@ -195,20 +303,68 @@ function createMainWindow() {
   void win.loadURL(localOrigin);
 }
 
-app.whenReady().then(async () => {
-  const distDir = path.join(app.getAppPath(), 'dist');
-  const started = await startEmbeddedServer(distDir);
-  embeddedServer = started.server;
-  serverPort = started.port;
+// Register IPC handlers for custom frameless desktop window controls
+ipcMain.on('draft-win:minimize', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  win?.minimize();
+});
 
-  createMainWindow();
+ipcMain.on('draft-win:maximize', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win) return;
+  if (win.isMaximized()) {
+    win.unmaximize();
+  } else {
+    win.maximize();
+  }
+});
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow();
+ipcMain.on('draft-win:close', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  win?.close();
+});
+
+ipcMain.handle('draft-win:is-maximized', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  return Boolean(win?.isMaximized());
+});
+
+// Single-instance lock prevents LevelDB / IndexedDB lock crashes on double-launch
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
     }
   });
-});
+
+  app.on('child-process-gone', (_event, details) => {
+    logCrash('child-process-gone', details);
+  });
+
+  app.whenReady().then(async () => {
+    try {
+      const distDir = path.join(app.getAppPath(), 'dist');
+      const started = await startEmbeddedServer(distDir);
+      embeddedServer = started.server;
+      serverPort = started.port;
+
+      createMainWindow();
+    } catch (err) {
+      logCrash('startupFailure', err);
+      app.quit();
+    }
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createMainWindow();
+      }
+    });
+  });
+}
 
 app.on('before-quit', () => {
   if (embeddedServer) {

@@ -5,13 +5,18 @@
  * - Mobile Capacitor builds (absolute `VITE_API_BASE_URL` pointing to deployed backend)
  */
 
-interface DraftDesktopBridge {
+export interface DraftDesktopBridge {
   isDesktop?: boolean;
   platform?: string;
   versions?: {
     electron?: string;
     node?: string;
   };
+  minimize?: () => void;
+  toggleMaximize?: () => void;
+  close?: () => void;
+  isMaximized?: () => Promise<boolean>;
+  onMaximizedChange?: (callback: (isMax: boolean) => void) => () => void;
 }
 
 export function getApiBaseUrl(): string {
@@ -32,11 +37,14 @@ export function getConfiguredSignalingUrls(): string[] {
     .filter((entry) => entry.startsWith('ws://') || entry.startsWith('wss://'));
 }
 
+export function getDesktopBridge(): DraftDesktopBridge | null {
+  if (typeof window === 'undefined') return null;
+  const bridge = (window as Window & { draftDesktop?: DraftDesktopBridge }).draftDesktop;
+  return bridge?.isDesktop ? bridge : null;
+}
+
 export function isElectronDesktop(): boolean {
-  if (typeof window === 'undefined') return false;
-  return Boolean(
-    (window as Window & { draftDesktop?: DraftDesktopBridge }).draftDesktop?.isDesktop
-  );
+  return Boolean(getDesktopBridge());
 }
 
 export function isLocalOrLanHost(): boolean {

@@ -106,3 +106,22 @@ dialog::backdrop {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Electron frameless titlebar drag regions */
+.electron-drag {
+  -webkit-app-region: drag;
+}
+
+.electron-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Make node IN / OUT connection handles effortless to see and grab */
+.react-flow__handle {
+  cursor: crosshair !important;
+  transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.react-flow__handle:hover {
+  transform: scale(1.28) !important;
+}
