@@ -17,4 +17,6 @@ contextBridge.exposeInMainWorld('draftDesktop', {
     ipcRenderer.on('draft-win:maximized-changed', handler);
     return () => ipcRenderer.removeListener('draft-win:maximized-changed', handler);
   },
+  openFolder: () => ipcRenderer.invoke('draft-fs:open-folder'),
+  saveFile: (payload) => ipcRenderer.invoke('draft-fs:save-file', payload),
 });

@@ -128,6 +128,7 @@ export interface DraftNodeData extends Record<string, unknown> {
   upstreamTitle?: string;
   upstreamTitles?: string[];
   compact?: boolean;
+  closed?: boolean;
 }
 
 export interface UserProfile {

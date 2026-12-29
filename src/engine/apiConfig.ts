@@ -5,6 +5,19 @@
  * - Mobile Capacitor builds (absolute `VITE_API_BASE_URL` pointing to deployed backend)
  */
 
+export interface DesktopOpenFolderResult {
+  canceled: boolean;
+  rootName?: string;
+  rootPath?: string;
+  files?: Array<{ relativePath: string; content: string }>;
+  skippedCount?: number;
+}
+
+export interface DesktopSaveFileResult {
+  ok: boolean;
+  error?: string;
+}
+
 export interface DraftDesktopBridge {
   isDesktop?: boolean;
   platform?: string;
@@ -17,6 +30,12 @@ export interface DraftDesktopBridge {
   close?: () => void;
   isMaximized?: () => Promise<boolean>;
   onMaximizedChange?: (callback: (isMax: boolean) => void) => () => void;
+  openFolder?: () => Promise<DesktopOpenFolderResult>;
+  saveFile?: (payload: {
+    rootPath: string;
+    relativePath: string;
+    content: string;
+  }) => Promise<DesktopSaveFileResult>;
 }
 
 export function getApiBaseUrl(): string {

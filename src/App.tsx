@@ -32,6 +32,11 @@ import { StatusBar } from './components/StatusBar';
 import { WebPreviewPanel } from './components/WebPreviewPanel';
 import { WelcomeCanvas } from './components/WelcomeCanvas';
 import { DRAFT_TEMPLATES } from './data/templates';
+import { getDesktopBridge } from './engine/apiConfig';
+import {
+  buildWorkspaceFromFolder,
+  readWebFolderFileList,
+} from './engine/folderLoader';
 import {
   applyCiprActions,
   askCipr,
@@ -148,7 +153,10 @@ function DraftCanvas() {
     getInstalledPackages()
   );
   const [cursorCoords, setCursorCoords] = useState<{ x: number; y: number } | null>(null);
+  const [workspaceName, setWorkspaceName] = useState<string | null>(null);
+  const [localDiskRoot, setLocalDiskRoot] = useState<string | null>(null);
   const localFilesInputRef = useRef<HTMLInputElement | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
 
   const { screenToFlowPosition, flowToScreenPosition, setCenter, fitView } = useReactFlow();
 
@@ -336,13 +344,57 @@ function DraftCanvas() {
     [setYNodes]
   );
 
+  const handleCloseNode = useCallback(
+    (id: string) => {
+      const target = nodes.find((n) => n.id === id);
+      if (!target) return;
+      setYNodes((prev) =>
+        prev.map((n) =>
+          n.id === id ? { ...n, selected: false, data: { ...n.data, closed: true } } : n
+        )
+      );
+      setExpandedNodeId((prev) => (prev === id ? null : prev));
+      appendLog({
+        nodeId: id,
+        sourceTitle: 'Canvas',
+        kind: 'system',
+        level: 'info',
+        message: `Closed ${target.data.title} (reopen anytime from Explorer).`,
+      });
+    },
+    [nodes, setYNodes, appendLog]
+  );
+
+  const handleReopenAllNodes = useCallback(() => {
+    setYNodes((prev) =>
+      prev.map((n) => (n.data.closed ? { ...n, data: { ...n.data, closed: false } } : n))
+    );
+    appendLog({
+      sourceTitle: 'Canvas',
+      kind: 'system',
+      level: 'info',
+      message: 'Reopened all workspace files on canvas.',
+    });
+    requestAnimationFrame(() => fitView({ padding: 0.2, duration: 280 }));
+  }, [setYNodes, appendLog, fitView]);
+
   const handleDeleteNode = useCallback(
     (id: string) => {
+      const target = nodes.find((n) => n.id === id);
+      if (!target) return;
+      const confirmed = window.confirm(`Delete "${target.data.title}" from workspace?`);
+      if (!confirmed) return;
       setYNodes((prev) => prev.filter((n) => n.id !== id));
       setYEdges((prev) => prev.filter((e) => e.source !== id && e.target !== id));
       setExpandedNodeId((prev) => (prev === id ? null : prev));
+      appendLog({
+        sourceTitle: 'Explorer',
+        kind: 'system',
+        level: 'info',
+        message: `Deleted ${target.data.title}.`,
+      });
     },
-    [setYNodes, setYEdges]
+    [nodes, setYNodes, setYEdges, appendLog]
   );
 
   const handleDuplicateNode = useCallback(
@@ -369,11 +421,27 @@ function DraftCanvas() {
     (id: string) => {
       const node = nodes.find((n) => n.id === id);
       if (!node) return;
-      setCenter(node.position.x + 225, node.position.y + 170, {
-        zoom: 0.92,
-        duration: 320,
-      });
-      setYNodes((prev) => prev.map((n) => ({ ...n, selected: n.id === id })));
+      const wasClosed = Boolean(node.data.closed);
+      setYNodes((prev) =>
+        prev.map((n) =>
+          n.id === id
+            ? { ...n, selected: true, data: wasClosed ? { ...n.data, closed: false } : n.data }
+            : { ...n, selected: false }
+        )
+      );
+      if (wasClosed) {
+        requestAnimationFrame(() => {
+          setCenter(node.position.x + 225, node.position.y + 170, {
+            zoom: 0.92,
+            duration: 320,
+          });
+        });
+      } else {
+        setCenter(node.position.x + 225, node.position.y + 170, {
+          zoom: 0.92,
+          duration: 320,
+        });
+      }
     },
     [nodes, setCenter, setYNodes]
   );
@@ -600,6 +668,8 @@ function DraftCanvas() {
       const tpl = DRAFT_TEMPLATES.find((t) => t.id === templateId);
       setExecutions({});
       setExpandedNodeId(null);
+      setWorkspaceName(tpl ? tpl.name : null);
+      setLocalDiskRoot(null);
       loadTemplate(templateId);
       if (tpl && tpl.nodes.some((n) => n.data.kind === 'html' || n.data.kind === 'css')) {
         setRightPane('preview');
@@ -653,6 +723,8 @@ function DraftCanvas() {
         });
         setExecutions({});
         setExpandedNodeId(null);
+        setWorkspaceName(`${res.repoLink.owner}/${res.repoLink.repo}`);
+        setLocalDiskRoot(null);
         replaceWorkspace(res.nodes, res.edges);
         setGithubRepo(res.repoLink);
         setGithubBranches(res.branches);
@@ -690,6 +762,8 @@ function DraftCanvas() {
         });
         setExecutions({});
         setExpandedNodeId(null);
+        setWorkspaceName(`${res.repoLink.owner}/${res.repoLink.repo}`);
+        setLocalDiskRoot(null);
         replaceWorkspace(res.nodes, res.edges);
         setGithubRepo(res.repoLink);
         setGithubBranches(res.branches);
@@ -942,6 +1016,140 @@ function DraftCanvas() {
     [nodes, setYNodes, handleImportProject, appendLog, fitView]
   );
 
+  const handleOpenFolder = useCallback(async () => {
+    const desktop = getDesktopBridge();
+    if (desktop?.openFolder) {
+      try {
+        const res = await desktop.openFolder();
+        if (res.canceled || !res.files) return;
+        const rootName = res.rootName || 'ProjectFolder';
+        const built = buildWorkspaceFromFolder(rootName, res.files);
+        setExecutions({});
+        setExpandedNodeId(null);
+        setGithubRepo(null);
+        setGithubBranches([]);
+        saveRepoLink(roomId, null);
+        setWorkspaceName(rootName);
+        setLocalDiskRoot(res.rootPath || null);
+        replaceWorkspace(built.nodes, built.edges);
+        if (hasWebProjectFiles(built.nodes)) {
+          const firstHtml = built.nodes.find((n) => n.data.kind === 'html');
+          if (firstHtml) setPreviewHtmlId(firstHtml.id);
+          setRightPane('preview');
+        }
+        appendLog({
+          sourceTitle: 'Workspace',
+          kind: 'system',
+          level: 'success',
+          message: `Opened folder "${rootName}" (${built.totalCount} files · ${built.openCount} open on canvas, rest in Explorer${
+            res.skippedCount ? `, ${res.skippedCount} skipped` : ''
+          }).`,
+        });
+        requestAnimationFrame(() => fitView({ padding: 0.2, duration: 300 }));
+      } catch (err) {
+        appendLog({
+          sourceTitle: 'Workspace',
+          kind: 'system',
+          level: 'error',
+          message: err instanceof Error ? err.message : 'Failed to open folder.',
+        });
+      }
+      return;
+    }
+
+    folderInputRef.current?.click();
+  }, [roomId, replaceWorkspace, appendLog, fitView]);
+
+  const handleWebFolderPicked = useCallback(
+    async (fileList: FileList | null) => {
+      if (!fileList || fileList.length === 0) return;
+      try {
+        const { rootName, files, skippedCount } = await readWebFolderFileList(fileList);
+        if (files.length === 0) {
+          appendLog({
+            sourceTitle: 'Workspace',
+            kind: 'system',
+            level: 'info',
+            message: `No supported source files found in "${rootName}".`,
+          });
+          return;
+        }
+        const built = buildWorkspaceFromFolder(rootName, files);
+        setExecutions({});
+        setExpandedNodeId(null);
+        setGithubRepo(null);
+        setGithubBranches([]);
+        saveRepoLink(roomId, null);
+        setWorkspaceName(rootName);
+        setLocalDiskRoot(null);
+        replaceWorkspace(built.nodes, built.edges);
+        if (hasWebProjectFiles(built.nodes)) {
+          const firstHtml = built.nodes.find((n) => n.data.kind === 'html');
+          if (firstHtml) setPreviewHtmlId(firstHtml.id);
+          setRightPane('preview');
+        }
+        appendLog({
+          sourceTitle: 'Workspace',
+          kind: 'system',
+          level: 'success',
+          message: `Opened folder "${rootName}" (${built.totalCount} files · ${built.openCount} open on canvas, rest in Explorer${
+            skippedCount ? `, ${skippedCount} skipped` : ''
+          }).`,
+        });
+        requestAnimationFrame(() => fitView({ padding: 0.2, duration: 300 }));
+      } catch (err) {
+        appendLog({
+          sourceTitle: 'Workspace',
+          kind: 'system',
+          level: 'error',
+          message: err instanceof Error ? err.message : 'Failed to read project folder.',
+        });
+      }
+    },
+    [roomId, replaceWorkspace, appendLog, fitView]
+  );
+
+  const handleSaveAllToDisk = useCallback(async () => {
+    const desktop = getDesktopBridge();
+    if (localDiskRoot && desktop?.saveFile) {
+      let savedCount = 0;
+      let failedCount = 0;
+      for (const n of nodes) {
+        const res = await desktop.saveFile({
+          rootPath: localDiskRoot,
+          relativePath: n.data.title,
+          content: n.data.code,
+        });
+        if (res.ok) savedCount += 1;
+        else failedCount += 1;
+      }
+      setStatusMessage(
+        failedCount === 0
+          ? `Saved ${savedCount} file${savedCount === 1 ? '' : 's'} to disk`
+          : `Saved ${savedCount}, failed ${failedCount}`
+      );
+      window.setTimeout(() => setStatusMessage(null), 2200);
+      appendLog({
+        sourceTitle: 'Workspace',
+        kind: 'system',
+        level: failedCount === 0 ? 'success' : 'error',
+        message: `Saved ${savedCount} file${savedCount === 1 ? '' : 's'} to ${workspaceName || localDiskRoot}${
+          failedCount ? ` (${failedCount} failed)` : ''
+        }.`,
+      });
+      return;
+    }
+
+    setStatusMessage('Synced locally in IndexedDB');
+    window.setTimeout(() => setStatusMessage(null), 2000);
+    appendLog({
+      sourceTitle: 'Workspace',
+      kind: 'system',
+      level: 'info',
+      message: 'Workspace synced locally in IndexedDB.',
+    });
+  }, [localDiskRoot, nodes, workspaceName, appendLog]);
+
   // Global IDE & Figma tool shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -965,6 +1173,11 @@ function DraftCanvas() {
       if (mod && e.key === '`') {
         e.preventDefault();
         setDockOpen((prev) => !prev);
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void handleSaveAllToDisk();
         return;
       }
       if (mod && e.shiftKey && e.key === 'Enter') {
@@ -1001,7 +1214,7 @@ function DraftCanvas() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [handleRunPipeline]);
+  }, [handleRunPipeline, handleSaveAllToDisk]);
 
   const handleAskCiprFromNode = useCallback(
     (nodeId: string, preset?: { mode: CiprMode; prompt?: string }) => {
@@ -1165,6 +1378,7 @@ function DraftCanvas() {
         }));
       return {
         ...node,
+        hidden: Boolean(node.data.closed),
         data: {
           ...node.data,
           execution: executions[node.id],
@@ -1176,6 +1390,7 @@ function DraftCanvas() {
             onCodeChange: handleCodeChange,
             onTitleChange: handleTitleChange,
             onRunNode: (nid: string) => void handleRunNode(nid),
+            onCloseNode: handleCloseNode,
             onDeleteNode: handleDeleteNode,
             onDuplicateNode: handleDuplicateNode,
             onExpandNode: (nid: string) => setExpandedNodeId(nid),
@@ -1193,33 +1408,35 @@ function DraftCanvas() {
     handleCodeChange,
     handleTitleChange,
     handleRunNode,
+    handleCloseNode,
     handleDeleteNode,
     handleDuplicateNode,
     handleAskCiprFromNode,
     handleToggleConnection,
   ]);
 
-  const styledEdges = useMemo(
-    () =>
-      edges.map((edge) => {
-        const stroke = edge.selected ? '#0d99ff' : '#7a7a7a';
-        return {
-          ...edge,
-          animated: isRunningPipeline,
-          markerEnd: {
-            type: MarkerType.ArrowClosed,
-            width: 16,
-            height: 16,
-            color: stroke,
-          },
-          style: {
-            stroke,
-            strokeWidth: edge.selected ? 2.2 : 1.75,
-          },
-        };
-      }),
-    [edges, isRunningPipeline]
-  );
+  const styledEdges = useMemo(() => {
+    const closedIds = new Set(nodes.filter((n) => n.data.closed).map((n) => n.id));
+    return edges.map((edge) => {
+      const stroke = edge.selected ? '#0d99ff' : '#7a7a7a';
+      const isHidden = closedIds.has(edge.source) || closedIds.has(edge.target);
+      return {
+        ...edge,
+        hidden: isHidden,
+        animated: isRunningPipeline && !isHidden,
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+          width: 16,
+          height: 16,
+          color: stroke,
+        },
+        style: {
+          stroke,
+          strokeWidth: edge.selected ? 2.2 : 1.75,
+        },
+      };
+    });
+  }, [edges, nodes, isRunningPipeline]);
 
   const expandedNode = useMemo(
     () => (expandedNodeId ? nodes.find((n) => n.id === expandedNodeId) ?? null : null),
@@ -1377,11 +1594,33 @@ function DraftCanvas() {
         action: () => fitView({ padding: 0.2, duration: 280 }),
       },
       {
+        id: 'open-folder',
+        label: 'Open Project Folder...',
+        category: 'File',
+        keywords: 'folder directory project disk workspace',
+        action: () => void handleOpenFolder(),
+      },
+      {
         id: 'open-local-files',
         label: 'Open Local Files...',
         category: 'File',
         keywords: 'import open upload disk',
         action: () => localFilesInputRef.current?.click(),
+      },
+      {
+        id: 'save-workspace',
+        label: 'Save Workspace',
+        category: 'File',
+        shortcut: 'Ctrl+S',
+        keywords: 'disk persist save',
+        action: () => void handleSaveAllToDisk(),
+      },
+      {
+        id: 'reopen-all-tabs',
+        label: 'Reopen All Closed Tabs',
+        category: 'Workspace',
+        keywords: 'show restore closed frames',
+        action: handleReopenAllNodes,
       },
       {
         id: 'close-workspace',
@@ -1391,6 +1630,8 @@ function DraftCanvas() {
         action: () => {
           setExecutions({});
           setExpandedNodeId(null);
+          setWorkspaceName(null);
+          setLocalDiskRoot(null);
           setGithubRepo(null);
           setGithubBranches([]);
           saveRepoLink(roomId, null);
@@ -1468,6 +1709,9 @@ function DraftCanvas() {
     handleExportProject,
     handleSelectTemplate,
     handleFocusNode,
+    handleOpenFolder,
+    handleSaveAllToDisk,
+    handleReopenAllNodes,
     replaceWorkspace,
     roomId,
     fitView,
@@ -1545,11 +1789,16 @@ function DraftCanvas() {
           onSelectTemplate={handleSelectTemplate}
           onOpenProfile={() => setProfileOpen(true)}
           onOpenPro={() => setProOpen(true)}
+          workspaceName={workspaceName}
+          hasLocalFolderDisk={Boolean(localDiskRoot)}
+          onOpenFolder={() => void handleOpenFolder()}
           onOpenLocalFiles={() => localFilesInputRef.current?.click()}
           onOpenGithub={() => {
             setSidebarOpen(true);
             setSidebarTab('git');
           }}
+          onDeleteNode={handleDeleteNode}
+          onSaveAllToDisk={() => void handleSaveAllToDisk()}
         />
 
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -1565,7 +1814,7 @@ function DraftCanvas() {
               edges={styledEdges}
               nodeTypes={nodeTypes}
               panActivationKeyCode={null}
-              deleteKeyCode="Delete"
+              deleteKeyCode={null}
               nodesDraggable={activeToolMode === 'select'}
               elementsSelectable={activeToolMode === 'select'}
               onNodesChange={handleNodesChange}
@@ -1615,6 +1864,7 @@ function DraftCanvas() {
               <WelcomeCanvas
                 roomId={roomId}
                 onCreateFile={(kind) => handleAddNode(kind)}
+                onOpenFolder={() => void handleOpenFolder()}
                 onOpenLocalFiles={() => localFilesInputRef.current?.click()}
                 onOpenGithub={() => {
                   setSidebarOpen(true);
@@ -1624,6 +1874,42 @@ function DraftCanvas() {
                 onSelectTemplate={(tpl) => handleSelectTemplate(tpl.id)}
               />
             )}
+
+            {localSynced && nodes.length > 0 && nodes.every((n) => n.data.closed) && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-[66px] top-0 z-10 flex items-center justify-center p-6">
+                <div className="pointer-events-auto flex max-w-sm flex-col items-center rounded-[8px] border border-[#2a2a2a] bg-[#181818]/92 px-6 py-5 text-center shadow-xl backdrop-blur-sm">
+                  <img
+                    src="/draft-bolt-white.png"
+                    alt="Draft"
+                    className="mb-3 h-8 w-8 opacity-45"
+                  />
+                  <h2 className="text-[14px] font-medium text-[#e5e5e5]">All tabs closed</h2>
+                  <p className="mt-1 text-[11.5px] leading-relaxed text-[#858585]">
+                    Your {nodes.length} workspace file{nodes.length === 1 ? '' : 's'} are safe in
+                    Explorer. Click any file on the left to reopen it.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleReopenAllNodes}
+                    className="mt-3.5 h-7 rounded-[4px] bg-[#0d99ff] px-3 text-[11.5px] font-medium text-white transition hover:bg-[#19a0ff]"
+                  >
+                    Reopen All Files
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <input
+              ref={folderInputRef}
+              type="file"
+              multiple
+              {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+              className="hidden"
+              onChange={(e) => {
+                void handleWebFolderPicked(e.target.files);
+                e.target.value = '';
+              }}
+            />
 
             <input
               ref={localFilesInputRef}

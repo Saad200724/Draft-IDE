@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BrowserWindow, app, ipcMain, screen, shell } from 'electron';
+import { BrowserWindow, app, dialog, ipcMain, screen, shell } from 'electron';
 import { createCiprMiddleware } from '../server/ciprAgent.mjs';
 import { createCompilerMiddleware } from '../server/compilerProxy.mjs';
 import { attachYjsSignaling, getLanOriginUrls } from '../server/yjsSignaling.mjs';
@@ -327,6 +327,150 @@ ipcMain.on('draft-win:close', (event) => {
 ipcMain.handle('draft-win:is-maximized', (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   return Boolean(win?.isMaximized());
+});
+
+const FS_IGNORED_DIRS = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'dist-ssr',
+  'build',
+  'release',
+  'out',
+  '.next',
+  '.nuxt',
+  '__pycache__',
+  '.venv',
+  'venv',
+  'target',
+  'bin',
+  'obj',
+  '.idea',
+  '.vscode',
+  '.gradle',
+  'coverage',
+]);
+
+const FS_SUPPORTED_EXTS = [
+  '.py',
+  '.js',
+  '.jsx',
+  '.mjs',
+  '.cjs',
+  '.ts',
+  '.tsx',
+  '.html',
+  '.htm',
+  '.css',
+  '.scss',
+  '.cpp',
+  '.cc',
+  '.cxx',
+  '.hpp',
+  '.c',
+  '.h',
+  '.cs',
+  '.java',
+  '.json',
+  '.md',
+  '.markdown',
+  '.txt',
+  '.yml',
+  '.yaml',
+  '.xml',
+  '.svg',
+  '.sh',
+];
+
+const FS_MAX_FILES = 60;
+const FS_MAX_BYTES = 262_144;
+
+function isSupportedDiskFile(name) {
+  const lower = name.toLowerCase();
+  if (lower === '.env.example') return true;
+  if (lower.endsWith('.min.js') || lower.endsWith('.min.css') || lower === 'package-lock.json') {
+    return false;
+  }
+  return FS_SUPPORTED_EXTS.some((ext) => lower.endsWith(ext));
+}
+
+ipcMain.handle('draft-fs:open-folder', async (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const result = await dialog.showOpenDialog(win ?? undefined, {
+    title: 'Open Project Folder',
+    properties: ['openDirectory'],
+  });
+
+  if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+    return { canceled: true };
+  }
+
+  const rootPath = result.filePaths[0];
+  const rootName = path.basename(rootPath);
+  const files = [];
+  let skippedCount = 0;
+
+  const walk = (dir) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+
+    for (const entry of entries) {
+      if (files.length >= FS_MAX_FILES) {
+        skippedCount += 1;
+        continue;
+      }
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (FS_IGNORED_DIRS.has(entry.name)) continue;
+        walk(fullPath);
+      } else if (entry.isFile()) {
+        if (!isSupportedDiskFile(entry.name)) {
+          skippedCount += 1;
+          continue;
+        }
+        try {
+          const stat = fs.statSync(fullPath);
+          if (stat.size > FS_MAX_BYTES) {
+            skippedCount += 1;
+            continue;
+          }
+          const content = fs.readFileSync(fullPath, 'utf8');
+          const relativePath = path.relative(rootPath, fullPath).replace(/\\/g, '/');
+          files.push({ relativePath, content });
+        } catch {
+          skippedCount += 1;
+        }
+      }
+    }
+  };
+
+  walk(rootPath);
+  return { canceled: false, rootName, rootPath, files, skippedCount };
+});
+
+ipcMain.handle('draft-fs:save-file', async (_event, payload) => {
+  try {
+    const rootPath = payload?.rootPath;
+    const relativePath = payload?.relativePath;
+    const content = typeof payload?.content === 'string' ? payload.content : '';
+    if (!rootPath || !relativePath) {
+      return { ok: false, error: 'Missing rootPath or relativePath' };
+    }
+    const resolvedRoot = path.resolve(rootPath);
+    const targetPath = path.resolve(resolvedRoot, relativePath);
+    if (!targetPath.startsWith(resolvedRoot + path.sep)) {
+      return { ok: false, error: 'Blocked path traversal outside workspace folder' };
+    }
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    fs.writeFileSync(targetPath, content, 'utf8');
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
 });
 
 // Single-instance lock prevents LevelDB / IndexedDB lock crashes on double-launch

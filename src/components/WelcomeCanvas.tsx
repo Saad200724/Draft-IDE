@@ -6,6 +6,7 @@ import { FileTypeIcon, LANGUAGE_META_MAP } from './FileTypeIcon';
 interface WelcomeCanvasProps {
   roomId: string;
   onCreateFile: (kind: DraftNodeKind) => void;
+  onOpenFolder: () => void;
   onOpenLocalFiles: () => void;
   onOpenGithub: () => void;
   onOpenShare: () => void;
@@ -29,6 +30,7 @@ const OPTIONAL_TEMPLATES = DRAFT_TEMPLATES.filter((t) => t.id !== 'blank-canvas'
 export function WelcomeCanvas({
   roomId,
   onCreateFile,
+  onOpenFolder,
   onOpenLocalFiles,
   onOpenGithub,
   onOpenShare,
@@ -118,13 +120,28 @@ export function WelcomeCanvas({
               <div className="space-y-0.5">
                 <button
                   type="button"
-                  onClick={onOpenLocalFiles}
+                  onClick={onOpenFolder}
                   className="flex w-full items-center gap-2.5 rounded-[4px] px-2 py-1.5 text-left transition hover:bg-[#252526]"
                 >
                   <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#0d99ff]" />
                   <div className="min-w-0 leading-tight">
                     <div className="text-[11.5px] font-medium text-[#e5e5e5]">
-                      Open Local Files...
+                      Open Project Folder...
+                    </div>
+                    <div className="truncate text-[10px] text-[#7a7a7a]">
+                      Load a local folder tree into Explorer (skips node_modules / .git)
+                    </div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenLocalFiles}
+                  className="flex w-full items-center gap-2.5 rounded-[4px] px-2 py-1.5 text-left transition hover:bg-[#252526]"
+                >
+                  <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#4ec9b0]" />
+                  <div className="min-w-0 leading-tight">
+                    <div className="text-[11.5px] font-medium text-[#e5e5e5]">
+                      Open Files...
                     </div>
                     <div className="truncate text-[10px] text-[#7a7a7a]">
                       .py, .js, .html, .css, .cpp, .c, .cs, .java, .md, .draft.json

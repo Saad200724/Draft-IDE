@@ -13,8 +13,10 @@ import {
   Loader2,
   Maximize2,
   Plus,
+  Save,
   Search,
   Settings,
+  Trash2,
   Unlink,
   UserCircle,
 } from 'lucide-react';
@@ -65,8 +67,13 @@ interface IdeSidebarProps {
   onSelectTemplate: (templateId: string) => void;
   onOpenProfile: () => void;
   onOpenPro: () => void;
+  workspaceName?: string | null;
+  hasLocalFolderDisk?: boolean;
+  onOpenFolder?: () => void;
   onOpenLocalFiles?: () => void;
   onOpenGithub?: () => void;
+  onDeleteNode?: (id: string) => void;
+  onSaveAllToDisk?: () => void;
 }
 
 const TAB_ORDER: SidebarTab[] = ['explorer', 'git', 'packages', 'templates'];
@@ -145,8 +152,13 @@ export function IdeSidebar({
   onSelectTemplate,
   onOpenProfile,
   onOpenPro,
+  workspaceName,
+  hasLocalFolderDisk,
+  onOpenFolder,
   onOpenLocalFiles,
   onOpenGithub,
+  onDeleteNode,
+  onSaveAllToDisk,
 }: IdeSidebarProps) {
   const [filterText, setFilterText] = useState('');
   const [rootExpanded, setRootExpanded] = useState(true);
@@ -255,13 +267,16 @@ export function IdeSidebar({
   const renderFileRow = (node: Node<DraftNodeData>, indented: boolean) => {
     const { basename } = splitFilePath(node.data.title);
     const status = executions[node.id]?.status;
+    const isClosed = Boolean(node.data.closed);
     return (
       <li
         key={node.id}
-        className={`group flex h-[22px] items-center gap-1 pr-1.5 transition ${
-          node.selected
+        className={`group flex h-[22px] items-center gap-0.5 pr-1 transition ${
+          node.selected && !isClosed
             ? 'bg-[#04395e] text-white'
-            : 'text-[#cccccc] hover:bg-[#2a2d2e]'
+            : isClosed
+            ? 'text-[#8c8c8c] hover:bg-[#2a2d2e] hover:text-[#e5e5e5]'
+            : 'text-[#e0e0e0] hover:bg-[#2a2d2e]'
         }`}
       >
         <button
@@ -270,14 +285,25 @@ export function IdeSidebar({
           className={`flex h-full min-w-0 flex-1 items-center gap-1.5 text-left ${
             indented ? 'pl-2.5' : 'pl-5'
           }`}
-          title={node.data.title}
+          title={
+            isClosed
+              ? `${node.data.title} (click to open tab on canvas)`
+              : `${node.data.title} (open on canvas)`
+          }
         >
           <FileTypeIcon kind={node.data.kind} filename={basename} className="h-3.5 w-3.5 shrink-0" />
           <span className="truncate text-[12px]">{basename}</span>
-          <span
-            className={`ml-auto h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(status)}`}
-            title={status ? `Status: ${status}` : undefined}
-          />
+          {status && status !== 'idle' ? (
+            <span
+              className={`ml-auto h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(status)}`}
+              title={`Status: ${status}`}
+            />
+          ) : !isClosed ? (
+            <span
+              className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-[#0d99ff]/70"
+              title="Open on canvas"
+            />
+          ) : null}
         </button>
         {node.data.kind !== 'note' && (
           <button
@@ -288,6 +314,20 @@ export function IdeSidebar({
             className="flex h-[18px] w-[18px] items-center justify-center rounded-[3px] text-[#9d9d9d] opacity-0 hover:bg-[#3a3d41] hover:text-white group-hover:opacity-100 focus-visible:opacity-100"
           >
             <Maximize2 className="h-2.5 w-2.5" />
+          </button>
+        )}
+        {onDeleteNode && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDeleteNode(node.id);
+            }}
+            title={`Delete ${basename} permanently`}
+            aria-label={`Delete ${basename}`}
+            className="flex h-[18px] w-[18px] items-center justify-center rounded-[3px] text-[#858585] opacity-0 hover:bg-[#4c2424] hover:text-[#f48771] group-hover:opacity-100 focus-visible:opacity-100"
+          >
+            <Trash2 className="h-2.5 w-2.5" />
           </button>
         )}
       </li>
@@ -388,6 +428,28 @@ export function IdeSidebar({
               <div className="flex h-[34px] shrink-0 items-center justify-between px-3">
                 <h2 className="text-[11.5px] font-normal text-[#cccccc]">Explorer</h2>
                 <div className="flex items-center gap-0.5">
+                  {hasLocalFolderDisk && onSaveAllToDisk && (
+                    <button
+                      type="button"
+                      onClick={onSaveAllToDisk}
+                      title="Save all files to disk (Ctrl+S)"
+                      aria-label="Save all files to disk"
+                      className="flex h-5 w-5 items-center justify-center rounded-[3px] text-[#4ec9b0] hover:bg-[#2a2d2e] hover:text-white"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  {onOpenFolder && (
+                    <button
+                      type="button"
+                      onClick={onOpenFolder}
+                      title="Open Project Folder..."
+                      aria-label="Open Project Folder"
+                      className="flex h-5 w-5 items-center justify-center rounded-[3px] text-[#9d9d9d] hover:bg-[#2a2d2e] hover:text-white"
+                    >
+                      <FolderOpen className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onAddNodeInFolder('pipelines', 'python')}
@@ -439,7 +501,7 @@ export function IdeSidebar({
                   ) : (
                     <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#cccccc]" />
                   )}
-                  <span className="truncate tracking-wide">DraftWorkspace</span>
+                  <span className="truncate tracking-wide">{workspaceName || 'DraftWorkspace'}</span>
                 </button>
 
                 {rootExpanded && (
@@ -449,10 +511,20 @@ export function IdeSidebar({
                         <p className="text-[11.5px] leading-snug text-[#8f8f8f]">
                           No files in workspace yet.
                         </p>
+                        {onOpenFolder && (
+                          <button
+                            type="button"
+                            onClick={onOpenFolder}
+                            className="flex h-7 w-full items-center justify-center gap-1.5 rounded-[3px] bg-[#0d99ff] px-2.5 text-[11.5px] font-medium text-white transition hover:bg-[#19a0ff]"
+                          >
+                            <FolderOpen className="h-3.5 w-3.5" />
+                            Open Project Folder
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => onAddNodeInFolder('src', 'python')}
-                          className="flex h-7 w-full items-center justify-center gap-1.5 rounded-[3px] bg-[#0d99ff] px-2.5 text-[11.5px] font-medium text-white transition hover:bg-[#19a0ff]"
+                          className="flex h-7 w-full items-center justify-center gap-1.5 rounded-[3px] border border-[#323232] bg-[#222222] px-2.5 text-[11.5px] font-medium text-[#d4d4d4] transition hover:bg-[#2c2c2c] hover:text-white"
                         >
                           <FilePlus2 className="h-3.5 w-3.5" />
                           New File

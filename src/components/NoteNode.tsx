@@ -7,7 +7,8 @@ import type { DraftNodeData } from '../types/draft';
 export interface NoteCallbacks {
   onCodeChange: (id: string, code: string) => void;
   onTitleChange: (id: string, title: string) => void;
-  onDeleteNode: (id: string) => void;
+  onCloseNode: (id: string) => void;
+  onDeleteNode?: (id: string) => void;
   onDuplicateNode: (id: string) => void;
 }
 
@@ -148,10 +149,10 @@ export const NoteNode = memo(function NoteNode({ id, data, selected }: NoteNodeP
             </button>
             <button
               type="button"
-              onClick={() => callbacks?.onDeleteNode(id)}
-              title="Delete"
-              aria-label={`Delete ${data.title}`}
-              className="nodrag flex h-[22px] w-[22px] items-center justify-center rounded-[3px] text-[#8c8c8c] transition hover:bg-[#333333] hover:text-[#f48771]"
+              onClick={() => callbacks?.onCloseNode(id)}
+              title="Close tab (keeps file in Explorer)"
+              aria-label={`Close ${data.title}`}
+              className="nodrag flex h-[22px] w-[22px] items-center justify-center rounded-[3px] text-[#8c8c8c] transition hover:bg-[#333333] hover:text-white"
             >
               <X className="h-3.5 w-3.5" />
             </button>
