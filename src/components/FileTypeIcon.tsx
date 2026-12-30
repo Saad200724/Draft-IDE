@@ -244,6 +244,9 @@ export function getMonacoLanguage(kind: DraftNodeKind, path: string): string {
   if (lower.endsWith('.xml') || lower.endsWith('.svg')) return 'xml';
   if (lower.endsWith('.yml') || lower.endsWith('.yaml')) return 'yaml';
   if (lower.endsWith('.sh')) return 'shell';
+  if (lower.endsWith('.kt') || lower.endsWith('.kts')) return 'kotlin';
+  if (lower.endsWith('.gradle')) return 'groovy';
+  if (lower.endsWith('.properties') || lower.endsWith('.toml')) return 'ini';
 
   switch (kind) {
     case 'python':
@@ -343,6 +346,98 @@ export function FileTypeIcon({
   filename,
   className = 'h-3.5 w-3.5 shrink-0',
 }: FileTypeIconProps) {
+  const lowerName = (filename ?? '').split('/').pop()?.toLowerCase() ?? '';
+
+  if (lowerName.endsWith('.xml') || lowerName.endsWith('.svg')) {
+    return (
+      <svg viewBox="0 0 16 16" className={className} fill="none" aria-hidden="true">
+        <path
+          d="M5.2 4.3L1.9 8L5.2 11.7M10.8 4.3L14.1 8L10.8 11.7M9.2 3L6.8 13"
+          stroke="#e37933"
+          strokeWidth="1.35"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+
+  if (lowerName.endsWith('.kt') || lowerName.endsWith('.kts')) {
+    return (
+      <svg viewBox="0 0 16 16" className={className} fill="none" aria-hidden="true">
+        <path d="M2.5 2.5H13.5L8 8L13.5 13.5H2.5V2.5Z" fill="#a97bff" />
+      </svg>
+    );
+  }
+
+  if (lowerName.endsWith('.gradle') || lowerName.endsWith('.properties')) {
+    return (
+      <svg viewBox="0 0 16 16" className={className} fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="2.2" stroke="#6ea8b8" strokeWidth="1.3" />
+        <path
+          d="M8 2.2V4M8 12V13.8M2.2 8H4M12 8H13.8M3.9 3.9L5.2 5.2M10.8 10.8L12.1 12.1M12.1 3.9L10.8 5.2M5.2 10.8L3.9 12.1"
+          stroke="#6ea8b8"
+          strokeWidth="1.3"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
+  if (lowerName.endsWith('.json')) {
+    return (
+      <svg viewBox="0 0 16 16" className={className} fill="none" aria-hidden="true">
+        <path
+          d="M6 3C4.8 3 4.5 3.8 4.5 4.8V6.4C4.5 7.2 4 7.7 3.2 8C4 8.3 4.5 8.8 4.5 9.6V11.2C4.5 12.2 4.8 13 6 13M10 3C11.2 3 11.5 3.8 11.5 4.8V6.4C11.5 7.2 12 7.7 12.8 8C12 8.3 11.5 8.8 11.5 9.6V11.2C11.5 12.2 11.2 13 10 13"
+          stroke="#cbcb41"
+          strokeWidth="1.35"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
+  if (lowerName.endsWith('.ts') || lowerName.endsWith('.tsx')) {
+    return (
+      <svg viewBox="0 0 16 16" className={className} fill="none" aria-hidden="true">
+        <rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="#3178c6" />
+        <text
+          x="8"
+          y="11.4"
+          textAnchor="middle"
+          fill="#ffffff"
+          fontSize="7.4"
+          fontWeight="800"
+          fontFamily="ui-monospace, Consolas, monospace"
+        >
+          TS
+        </text>
+      </svg>
+    );
+  }
+
+  if (lowerName.endsWith('.yml') || lowerName.endsWith('.yaml') || lowerName.endsWith('.toml')) {
+    return (
+      <svg viewBox="0 0 16 16" className={className} fill="none" aria-hidden="true">
+        <path
+          d="M3.5 4.5H12.5M3.5 8H10.5M3.5 11.5H12.5"
+          stroke="#cc6b73"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
+  if (lowerName.endsWith('.sh') || lowerName.endsWith('.bat')) {
+    return (
+      <svg viewBox="0 0 16 16" className={className} fill="none" aria-hidden="true">
+        <rect x="1.5" y="2.5" width="13" height="11" rx="1.6" stroke="#89e051" strokeWidth="1.2" />
+        <path d="M4.5 6L7 8L4.5 10M8.2 10H11.5" stroke="#89e051" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+
   if (kind === 'python') {
     return (
       <svg viewBox="0 0 16 16" className={className} fill="none" aria-hidden="true">

@@ -35,6 +35,15 @@ interface NavbarProps {
   onOpenProfile: () => void;
   onOpenShare: () => void;
   onOpenPro: () => void;
+  showWires: boolean;
+  onToggleWires: () => void;
+  onNewFile: () => void;
+  onOpenLocalFiles: () => void;
+  onOpenFolder: () => void;
+  onSaveWorkspace: () => void;
+  onCloseWorkspace: () => void;
+  onRunPipeline: () => void;
+  onFitView: () => void;
 }
 
 export function Navbar({
@@ -57,10 +66,39 @@ export function Navbar({
   onOpenProfile,
   onOpenShare,
   onOpenPro,
+  showWires,
+  onToggleWires,
+  onNewFile,
+  onOpenLocalFiles,
+  onOpenFolder,
+  onSaveWorkspace,
+  onCloseWorkspace,
+  onRunPipeline,
+  onFitView,
 }: NavbarProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const desktop = getDesktopBridge();
   const [isMaximized, setIsMaximized] = useState(false);
+  const [openMenu, setOpenMenu] = useState<'file' | 'view' | 'run' | null>(null);
+  const menuBarRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const onOutside = (e: MouseEvent) => {
+      if (menuBarRef.current && !menuBarRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenu(null);
+    };
+    window.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      window.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [openMenu]);
 
   useEffect(() => {
     if (!desktop) return;
@@ -81,17 +119,281 @@ export function Navbar({
         desktop ? 'electron-drag pr-0' : 'pr-3'
       }`}
     >
-      {/* Left: Prominent cropped transparent white Draft logo + room breadcrumb */}
-      <div className="flex min-w-0 items-center gap-2.5">
+      {/* Left: Draft logo + VS Code File / View / Run menus */}
+      <div className="flex min-w-0 items-center gap-2">
         <img
           src="/draft-logo-white.png"
           alt="Draft"
-          className="h-[22px] w-auto shrink-0 select-none object-contain"
+          className="h-[20px] w-auto shrink-0 select-none object-contain"
         />
-        <span className="hidden select-none text-[#4a4a4a] sm:inline">/</span>
-        <span className="hidden truncate font-mono text-[11.5px] text-[#9d9d9d] sm:inline">
-          {roomId}
-        </span>
+
+        <div ref={menuBarRef} className="electron-no-drag relative hidden items-center gap-0.5 md:flex">
+          {(
+            [
+              { id: 'file' as const, label: 'File' },
+              { id: 'view' as const, label: 'View' },
+              { id: 'run' as const, label: 'Run' },
+            ] as const
+          ).map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setOpenMenu((prev) => (prev === id ? null : id))}
+              onMouseEnter={() => {
+                if (openMenu) setOpenMenu(id);
+              }}
+              className={`flex h-[24px] items-center rounded-[4px] px-2 text-[12px] transition ${
+                openMenu === id
+                  ? 'bg-[#2c2c2c] text-white'
+                  : 'text-[#cccccc] hover:bg-[#2a2a2a] hover:text-white'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+
+          {openMenu === 'file' && (
+            <div
+              role="menu"
+              className="absolute left-0 top-[29px] z-50 w-[236px] rounded-[6px] border border-[#3a3a3a] bg-[#252526] py-1 shadow-[0_12px_32px_rgba(0,0,0,0.65)]"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onNewFile();
+                }}
+                className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+              >
+                <span>New File...</span>
+                <span className="font-mono text-[10.5px] text-[#8f8f8f]">Ctrl+N</span>
+              </button>
+              <div className="my-1 border-t border-[#3a3a3a]" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenLocalFiles();
+                }}
+                className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+              >
+                <span>Open File...</span>
+                <span className="font-mono text-[10.5px] text-[#8f8f8f]">Ctrl+O</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenFolder();
+                }}
+                className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+              >
+                <span>Open Folder...</span>
+                <span className="font-mono text-[10.5px] text-[#8f8f8f]">Ctrl+Shift+O</span>
+              </button>
+              <div className="my-1 border-t border-[#3a3a3a]" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onSaveWorkspace();
+                }}
+                className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+              >
+                <span>Save All</span>
+                <span className="font-mono text-[10.5px] text-[#8f8f8f]">Ctrl+S</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  fileInputRef.current?.click();
+                }}
+                className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+              >
+                <span>Import .draft.json...</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onExportProject();
+                }}
+                className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+              >
+                <span>Export .draft.json...</span>
+              </button>
+              <div className="my-1 border-t border-[#3a3a3a]" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenShare();
+                }}
+                className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+              >
+                <span>Share Room...</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onCloseWorkspace();
+                }}
+                className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+              >
+                <span>Close Folder</span>
+              </button>
+              {desktop && (
+                <>
+                  <div className="my-1 border-t border-[#3a3a3a]" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      desktop.close?.();
+                    }}
+                    className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+                  >
+                    <span>Exit</span>
+                    <span className="font-mono text-[10.5px] text-[#8f8f8f]">Alt+F4</span>
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {openMenu === 'view' && (
+            <div
+              role="menu"
+              className="absolute left-[38px] top-[29px] z-50 w-[228px] rounded-[6px] border border-[#3a3a3a] bg-[#252526] py-1 shadow-[0_12px_32px_rgba(0,0,0,0.65)]"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenPalette();
+                }}
+                className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+              >
+                <span>Command Palette...</span>
+                <span className="font-mono text-[10.5px] text-[#8f8f8f]">Ctrl+K</span>
+              </button>
+              <div className="my-1 border-t border-[#3a3a3a]" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onToggleSidebar();
+                }}
+                className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+              >
+                <span>{sidebarOpen ? 'Hide Explorer' : 'Show Explorer'}</span>
+                <span className="font-mono text-[10.5px] text-[#8f8f8f]">Ctrl+B</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onToggleDock();
+                }}
+                className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+              >
+                <span>{dockOpen ? 'Hide Panel' : 'Show Panel'}</span>
+                <span className="font-mono text-[10.5px] text-[#8f8f8f]">Ctrl+`</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onTogglePreview();
+                }}
+                className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+              >
+                <span>{previewOpen ? 'Hide Web View' : 'Show Web View'}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onToggleCipr();
+                }}
+                className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+              >
+                <span>{ciprOpen ? 'Hide Cipr AI' : 'Show Cipr AI'}</span>
+                <span className="font-mono text-[10.5px] text-[#8f8f8f]">Ctrl+I</span>
+              </button>
+              <div className="my-1 border-t border-[#3a3a3a]" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onToggleWires();
+                }}
+                className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+              >
+                <span>{showWires ? 'Hide Pipeline Wires' : 'Show Pipeline Wires (IN/OUT)'}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onFitView();
+                }}
+                className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+              >
+                <span>Zoom to Fit All</span>
+              </button>
+            </div>
+          )}
+
+          {openMenu === 'run' && (
+            <div
+              role="menu"
+              className="absolute left-[80px] top-[29px] z-50 w-[224px] rounded-[6px] border border-[#3a3a3a] bg-[#252526] py-1 shadow-[0_12px_32px_rgba(0,0,0,0.65)]"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onRunPipeline();
+                }}
+                className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+              >
+                <span>Run All Frames</span>
+                <span className="font-mono text-[10.5px] text-[#8f8f8f]">Ctrl+Shift+Enter</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onToggleWires();
+                }}
+                className="flex h-7 w-full items-center justify-between px-3 text-[12px] text-[#cccccc] hover:bg-[#04395e] hover:text-white"
+              >
+                <span>{showWires ? 'Disable Pipeline Mode' : 'Enable Pipeline Mode'}</span>
+              </button>
+            </div>
+          )}
+        </div>
 
         <input
           ref={fileInputRef}
@@ -107,7 +409,7 @@ export function Navbar({
           }}
         />
 
-        <div className="electron-no-drag ml-0.5 hidden items-center gap-0.5 lg:flex">
+        <div className="electron-no-drag ml-0.5 hidden items-center gap-0.5 xl:flex">
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}

@@ -203,34 +203,52 @@ export function IdeSidebar({
     );
   }, [nodes, filterText]);
 
-  // Build sorted VS Code-style folder tree
-  const treeData = useMemo(() => {
-    const folders = new Map<string, Node<DraftNodeData>[]>();
-    const rootFiles: Node<DraftNodeData>[] = [];
+  // Build true recursive VS Code-style nested folder tree
+  interface TreeFolder {
+    name: string;
+    path: string;
+    folders: Map<string, TreeFolder>;
+    files: Node<DraftNodeData>[];
+  }
+
+  const nestedTree = useMemo(() => {
+    const root: TreeFolder = { name: '', path: '', folders: new Map(), files: [] };
 
     for (const node of filteredNodes) {
-      const { folder } = splitFilePath(node.data.title);
-      if (folder) {
-        const list = folders.get(folder) ?? [];
-        list.push(node);
-        folders.set(folder, list);
-      } else {
-        rootFiles.push(node);
+      const normalized = node.data.title.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+      const parts = normalized.split('/').filter(Boolean);
+      if (parts.length <= 1) {
+        root.files.push(node);
+        continue;
       }
+      let curr = root;
+      for (let i = 0; i < parts.length - 1; i++) {
+        const seg = parts[i];
+        const segPath = curr.path ? `${curr.path}/${seg}` : seg;
+        let child = curr.folders.get(seg);
+        if (!child) {
+          child = { name: seg, path: segPath, folders: new Map(), files: [] };
+          curr.folders.set(seg, child);
+        }
+        curr = child;
+      }
+      curr.files.push(node);
     }
 
-    const sortedFolders = Array.from(folders.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([name, items]) => ({
-        name,
-        items: items.sort((a, b) =>
-          splitFilePath(a.data.title).basename.localeCompare(splitFilePath(b.data.title).basename)
-        ),
-      }));
-
-    rootFiles.sort((a, b) => a.data.title.localeCompare(b.data.title));
-    return { sortedFolders, rootFiles };
+    return root;
   }, [filteredNodes]);
+
+  const allFolderPaths = useMemo(() => {
+    const paths: string[] = [];
+    const collect = (folder: TreeFolder) => {
+      for (const child of folder.folders.values()) {
+        paths.push(child.path);
+        collect(child);
+      }
+    };
+    collect(nestedTree);
+    return paths;
+  }, [nestedTree]);
 
   const selectedNode = useMemo(
     () => nodes.find((n) => n.selected) ?? nodes.find((n) => n.data.kind !== 'note'),
@@ -249,7 +267,7 @@ export function IdeSidebar({
 
   const collapseAllFolders = () => {
     const next: Record<string, boolean> = {};
-    for (const f of treeData.sortedFolders) next[f.name] = true;
+    for (const p of allFolderPaths) next[p] = true;
     setCollapsedFolders(next);
   };
 
@@ -262,6 +280,64 @@ export function IdeSidebar({
     setPkgFeedback(result);
     setInstalling(false);
     if (result.ok) setPkgInput('');
+  };
+
+  const renderTreeFolder = (folder: TreeFolder, depth: number) => {
+    const isOpen = !collapsedFolders[folder.path];
+    const sortedSubfolders = Array.from(folder.folders.values()).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+    const sortedFiles = [...folder.files].sort((a, b) =>
+      splitFilePath(a.data.title).basename.localeCompare(splitFilePath(b.data.title).basename)
+    );
+
+    return (
+      <div key={folder.path}>
+        <div className="group flex h-[22px] items-center pr-1 hover:bg-[#2a2d2e]">
+          <button
+            type="button"
+            onClick={() => toggleFolder(folder.path)}
+            style={{ paddingLeft: `${8 + depth * 12}px` }}
+            className="flex h-full min-w-0 flex-1 items-center gap-1 text-left text-[12px] text-[#cccccc]"
+            title={folder.path}
+          >
+            {isOpen ? (
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#cccccc]" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#cccccc]" />
+            )}
+            <FolderIcon name={folder.name} open={isOpen} className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{folder.name}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              onAddNodeInFolder(
+                folder.path,
+                folder.name.toLowerCase().includes('view') ? 'visualizer' : 'javascript'
+              )
+            }
+            title={`New file in ${folder.path}/`}
+            aria-label={`New file in ${folder.path}`}
+            className="flex h-[18px] w-[18px] items-center justify-center rounded-[3px] text-[#9d9d9d] opacity-0 hover:bg-[#3a3d41] hover:text-white group-hover:opacity-100 focus-visible:opacity-100"
+          >
+            <Plus className="h-3 w-3" />
+          </button>
+        </div>
+
+        {isOpen && (
+          <div
+            style={{ marginLeft: `${15 + depth * 12}px` }}
+            className="border-l border-[#2f2f2f] hover:border-[#464646]"
+          >
+            {sortedSubfolders.map((sub) => renderTreeFolder(sub, 0))}
+            {sortedFiles.length > 0 && (
+              <ul>{sortedFiles.map((item) => renderFileRow(item, true))}</ul>
+            )}
+          </div>
+        )}
+      </div>
+    );
   };
 
   const renderFileRow = (node: Node<DraftNodeData>, indented: boolean) => {
@@ -501,52 +577,54 @@ export function IdeSidebar({
                   ) : (
                     <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#cccccc]" />
                   )}
-                  <span className="truncate tracking-wide">{workspaceName || 'DraftWorkspace'}</span>
+                  <span className="truncate tracking-wide">
+                    {nodes.length === 0 ? 'No Folder Opened' : workspaceName || 'DraftWorkspace'}
+                  </span>
                 </button>
 
                 {rootExpanded && (
                   <div className="pb-2">
                     {nodes.length === 0 && !filterText.trim() ? (
-                      <div className="space-y-2 px-3 py-3">
-                        <p className="text-[11.5px] leading-snug text-[#8f8f8f]">
-                          No files in workspace yet.
+                      <div className="space-y-2.5 px-3 py-3">
+                        <p className="text-[12px] leading-snug text-[#cccccc]">
+                          You have not yet opened a folder.
                         </p>
                         {onOpenFolder && (
                           <button
                             type="button"
                             onClick={onOpenFolder}
-                            className="flex h-7 w-full items-center justify-center gap-1.5 rounded-[3px] bg-[#0d99ff] px-2.5 text-[11.5px] font-medium text-white transition hover:bg-[#19a0ff]"
+                            className="flex h-7 w-full items-center justify-center rounded-[2px] bg-[#0e639c] px-3 text-[12px] font-medium text-white transition hover:bg-[#1177bb]"
                           >
-                            <FolderOpen className="h-3.5 w-3.5" />
-                            Open Project Folder
+                            Open Folder
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => onAddNodeInFolder('src', 'python')}
-                          className="flex h-7 w-full items-center justify-center gap-1.5 rounded-[3px] border border-[#323232] bg-[#222222] px-2.5 text-[11.5px] font-medium text-[#d4d4d4] transition hover:bg-[#2c2c2c] hover:text-white"
-                        >
-                          <FilePlus2 className="h-3.5 w-3.5" />
-                          New File
-                        </button>
-                        {onOpenLocalFiles && (
+                        <div className="flex gap-1.5 pt-0.5">
                           <button
                             type="button"
-                            onClick={onOpenLocalFiles}
-                            className="flex h-7 w-full items-center justify-center gap-1.5 rounded-[3px] border border-[#323232] bg-[#222222] px-2.5 text-[11.5px] font-medium text-[#d4d4d4] transition hover:bg-[#2c2c2c] hover:text-white"
+                            onClick={() => onAddNodeInFolder('src', 'python')}
+                            className="flex h-6 flex-1 items-center justify-center gap-1 rounded-[2px] border border-[#323232] bg-[#252526] px-2 text-[11px] text-[#cccccc] transition hover:bg-[#2d2d30] hover:text-white"
                           >
-                            <FolderOpen className="h-3.5 w-3.5" />
-                            Open Local Files
+                            <FilePlus2 className="h-3 w-3" />
+                            New File
                           </button>
-                        )}
+                          {onOpenLocalFiles && (
+                            <button
+                              type="button"
+                              onClick={onOpenLocalFiles}
+                              className="flex h-6 flex-1 items-center justify-center gap-1 rounded-[2px] border border-[#323232] bg-[#252526] px-2 text-[11px] text-[#cccccc] transition hover:bg-[#2d2d30] hover:text-white"
+                            >
+                              Open Files
+                            </button>
+                          )}
+                        </div>
                         {onOpenGithub && (
                           <button
                             type="button"
                             onClick={onOpenGithub}
-                            className="flex h-7 w-full items-center justify-center gap-1.5 rounded-[3px] border border-[#323232] bg-[#222222] px-2.5 text-[11.5px] font-medium text-[#d4d4d4] transition hover:bg-[#2c2c2c] hover:text-white"
+                            className="flex h-6 w-full items-center justify-center gap-1.5 rounded-[2px] border border-[#323232] bg-[#252526] px-2.5 text-[11px] text-[#cccccc] transition hover:bg-[#2d2d30] hover:text-white"
                           >
-                            <GitBranch className="h-3.5 w-3.5" />
-                            Open from GitHub
+                            <GitBranch className="h-3 w-3" />
+                            Clone / Open from GitHub
                           </button>
                         )}
                       </div>
@@ -554,55 +632,16 @@ export function IdeSidebar({
                       <p className="px-5 py-2 text-[11.5px] text-[#7a7a7a]">No matching files.</p>
                     ) : (
                       <>
-                        {/* Folders with indent guides */}
-                        {treeData.sortedFolders.map((folder) => {
-                          const isOpen = !collapsedFolders[folder.name];
-                          return (
-                            <div key={folder.name}>
-                              <div className="group flex h-[22px] items-center pr-1.5 hover:bg-[#2a2d2e]">
-                                <button
-                                  type="button"
-                                  onClick={() => toggleFolder(folder.name)}
-                                  className="flex h-full min-w-0 flex-1 items-center gap-1 pl-2.5 text-left text-[12px] text-[#cccccc]"
-                                >
-                                  {isOpen ? (
-                                    <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#cccccc]" />
-                                  ) : (
-                                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#cccccc]" />
-                                  )}
-                                  <FolderIcon name={folder.name} open={isOpen} className="h-3.5 w-3.5 shrink-0" />
-                                  <span className="truncate">{folder.name}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onAddNodeInFolder(
-                                      folder.name,
-                                      folder.name.toLowerCase().includes('view')
-                                        ? 'visualizer'
-                                        : 'javascript'
-                                    )
-                                  }
-                                  title={`New file in ${folder.name}/`}
-                                  aria-label={`New file in ${folder.name}`}
-                                  className="flex h-[18px] w-[18px] items-center justify-center rounded-[3px] text-[#9d9d9d] opacity-0 hover:bg-[#3a3d41] hover:text-white group-hover:opacity-100 focus-visible:opacity-100"
-                                >
-                                  <Plus className="h-3 w-3" />
-                                </button>
-                              </div>
+                        {Array.from(nestedTree.folders.values())
+                          .sort((a, b) => a.name.localeCompare(b.name))
+                          .map((folder) => renderTreeFolder(folder, 0))}
 
-                              {isOpen && (
-                                <ul className="ml-[16px] border-l border-[#333333] hover:border-[#4a4a4a]">
-                                  {folder.items.map((item) => renderFileRow(item, true))}
-                                </ul>
-                              )}
-                            </div>
-                          );
-                        })}
-
-                        {/* Root-level files */}
-                        {treeData.rootFiles.length > 0 && (
-                          <ul>{treeData.rootFiles.map((item) => renderFileRow(item, false))}</ul>
+                        {nestedTree.files.length > 0 && (
+                          <ul>
+                            {[...nestedTree.files]
+                              .sort((a, b) => a.data.title.localeCompare(b.data.title))
+                              .map((item) => renderFileRow(item, false))}
+                          </ul>
                         )}
                       </>
                     )}

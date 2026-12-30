@@ -67,6 +67,9 @@ export default defineConfig(({ mode }) => {
       host: true,
       port: 5173,
       strictPort: true,
+      watch: {
+        ignored: ['**/release/**'],
+      },
     },
     preview: {
       host: true,

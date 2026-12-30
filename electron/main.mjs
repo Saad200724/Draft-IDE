@@ -380,9 +380,15 @@ const FS_SUPPORTED_EXTS = [
   '.xml',
   '.svg',
   '.sh',
+  '.bat',
+  '.kt',
+  '.kts',
+  '.gradle',
+  '.properties',
+  '.toml',
 ];
 
-const FS_MAX_FILES = 60;
+const FS_MAX_FILES = 250;
 const FS_MAX_BYTES = 262_144;
 
 function isSupportedDiskFile(name) {

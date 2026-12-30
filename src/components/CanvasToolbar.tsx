@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronUp, Hand, Loader2, Maximize, MousePointer2, Play, Plus } from 'lucide-react';
+import { ChevronUp, Hand, Link2, Loader2, Maximize, MousePointer2, Play, Plus } from 'lucide-react';
 import { CiprIcon } from './CiprIcon';
 import { FileTypeIcon, LANGUAGE_META } from './FileTypeIcon';
 import type { DraftNodeKind } from '../types/draft';
@@ -9,10 +9,12 @@ export type CanvasToolMode = 'select' | 'pan';
 interface CanvasToolbarProps {
   toolMode: CanvasToolMode;
   ciprOpen: boolean;
+  showWires: boolean;
   isRunningPipeline: boolean;
   onToolModeChange: (mode: CanvasToolMode) => void;
   onAddNode: (kind: DraftNodeKind) => void;
   onFitView: () => void;
+  onToggleWires: () => void;
   onToggleCipr: () => void;
   onRunPipeline: () => void;
 }
@@ -23,10 +25,12 @@ const MORE_KINDS: DraftNodeKind[] = ['cpp', 'c', 'csharp', 'java', 'visualizer',
 export function CanvasToolbar({
   toolMode,
   ciprOpen,
+  showWires,
   isRunningPipeline,
   onToolModeChange,
   onAddNode,
   onFitView,
+  onToggleWires,
   onToggleCipr,
   onRunPipeline,
 }: CanvasToolbarProps) {
@@ -210,6 +214,16 @@ export function CanvasToolbar({
 
       {/* Execution and view */}
       <div role="group" aria-label="Execution and view" className="flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          aria-pressed={showWires}
+          onClick={onToggleWires}
+          aria-label="Toggle pipeline wires (IN/OUT)"
+          title={showWires ? 'Hide pipeline wires (clean IDE view)' : 'Show pipeline wires (IN/OUT)'}
+          className="flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded-[5px] text-[#d4d4d4] outline-none transition hover:bg-[#383838] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d99ff] [&[aria-pressed='true']]:bg-[#0d99ff]/20 [&[aria-pressed='true']]:text-[#4db8ff]"
+        >
+          <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
         <button
           type="button"
           onClick={onFitView}

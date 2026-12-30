@@ -78,12 +78,21 @@ export function buildWebPreviewDocument(
 
   const activeCss = pickOrdered(cssNodes);
   const activeJs = entryNode
-    ? jsNodes.filter(
-        (n) =>
+    ? jsNodes.filter((n) => {
+        const base = normalizeBasename(n.data.title);
+        if (
+          base.includes('.config.') ||
+          base.endsWith('.min.js') ||
+          /\bmodule\.exports\b|\bexports\.\w+\s*=/.test(n.data.code)
+        ) {
+          return false;
+        }
+        return (
           wiredToEntry.has(n.id) ||
           (entryFolder !== null && splitFilePath(n.data.title).folder === entryFolder) ||
           splitFilePath(n.data.title).folder === 'web'
-      )
+        );
+      })
     : [];
 
   const cssNames = new Set(activeCss.map((n) => normalizeBasename(n.data.title)));

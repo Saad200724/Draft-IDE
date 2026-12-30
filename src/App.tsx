@@ -115,6 +115,7 @@ function DraftCanvas() {
   const [dockTab, setDockTab] = useState<DockTab>('console');
   const [toolMode, setToolMode] = useState<CanvasToolMode>('select');
   const [spaceHeld, setSpaceHeld] = useState(false);
+  const [showWires, setShowWires] = useState(false);
   const [rightPane, setRightPane] = useState<'none' | 'cipr' | 'preview'>('none');
   const ciprOpen = rightPane === 'cipr';
   const previewOpen = rightPane === 'preview';
@@ -1150,6 +1151,24 @@ function DraftCanvas() {
     });
   }, [localDiskRoot, nodes, workspaceName, appendLog]);
 
+  const handleCloseWorkspace = useCallback(() => {
+    setExecutions({});
+    setExpandedNodeId(null);
+    setWorkspaceName(null);
+    setLocalDiskRoot(null);
+    setGithubRepo(null);
+    setGithubBranches([]);
+    saveRepoLink(roomId, null);
+    setRightPane('none');
+    replaceWorkspace([], []);
+    appendLog({
+      sourceTitle: 'Workspace',
+      kind: 'system',
+      level: 'info',
+      message: 'Workspace closed. Returned to Start Screen.',
+    });
+  }, [roomId, replaceWorkspace, appendLog]);
+
   // Global IDE & Figma tool shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1178,6 +1197,16 @@ function DraftCanvas() {
       if (mod && e.key.toLowerCase() === 's') {
         e.preventDefault();
         void handleSaveAllToDisk();
+        return;
+      }
+      if (mod && e.shiftKey && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        void handleOpenFolder();
+        return;
+      }
+      if (mod && !e.shiftKey && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        localFilesInputRef.current?.click();
         return;
       }
       if (mod && e.shiftKey && e.key === 'Enter') {
@@ -1214,7 +1243,7 @@ function DraftCanvas() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [handleRunPipeline, handleSaveAllToDisk]);
+  }, [handleRunPipeline, handleSaveAllToDisk, handleOpenFolder]);
 
   const handleAskCiprFromNode = useCallback(
     (nodeId: string, preset?: { mode: CiprMode; prompt?: string }) => {
@@ -1386,6 +1415,7 @@ function DraftCanvas() {
           upstreamTitle: titles[0],
           upstreamTitles: titles,
           connectTargets,
+          showPorts: showWires,
           callbacks: {
             onCodeChange: handleCodeChange,
             onTitleChange: handleTitleChange,
@@ -1413,13 +1443,14 @@ function DraftCanvas() {
     handleDuplicateNode,
     handleAskCiprFromNode,
     handleToggleConnection,
+    showWires,
   ]);
 
   const styledEdges = useMemo(() => {
     const closedIds = new Set(nodes.filter((n) => n.data.closed).map((n) => n.id));
     return edges.map((edge) => {
       const stroke = edge.selected ? '#0d99ff' : '#7a7a7a';
-      const isHidden = closedIds.has(edge.source) || closedIds.has(edge.target);
+      const isHidden = !showWires || closedIds.has(edge.source) || closedIds.has(edge.target);
       return {
         ...edge,
         hidden: isHidden,
@@ -1436,7 +1467,7 @@ function DraftCanvas() {
         },
       };
     });
-  }, [edges, nodes, isRunningPipeline]);
+  }, [edges, nodes, isRunningPipeline, showWires]);
 
   const expandedNode = useMemo(
     () => (expandedNodeId ? nodes.find((n) => n.id === expandedNodeId) ?? null : null),
@@ -1623,27 +1654,18 @@ function DraftCanvas() {
         action: handleReopenAllNodes,
       },
       {
+        id: 'toggle-wires',
+        label: showWires ? 'Hide Pipeline Wires (Clean IDE View)' : 'Show Pipeline Wires (IN/OUT)',
+        category: 'View',
+        keywords: 'nodes connect ports pipeline',
+        action: () => setShowWires((p) => !p),
+      },
+      {
         id: 'close-workspace',
         label: 'Close Workspace (Start Screen)',
         category: 'Workspace',
         keywords: 'clear reset empty welcome',
-        action: () => {
-          setExecutions({});
-          setExpandedNodeId(null);
-          setWorkspaceName(null);
-          setLocalDiskRoot(null);
-          setGithubRepo(null);
-          setGithubBranches([]);
-          saveRepoLink(roomId, null);
-          setRightPane('none');
-          replaceWorkspace([], []);
-          appendLog({
-            sourceTitle: 'Workspace',
-            kind: 'system',
-            level: 'info',
-            message: 'Workspace closed. Returned to Start Screen.',
-          });
-        },
+        action: handleCloseWorkspace,
       },
       {
         id: 'export-json',
@@ -1712,6 +1734,8 @@ function DraftCanvas() {
     handleOpenFolder,
     handleSaveAllToDisk,
     handleReopenAllNodes,
+    handleCloseWorkspace,
+    showWires,
     replaceWorkspace,
     roomId,
     fitView,
@@ -1754,6 +1778,15 @@ function DraftCanvas() {
         onOpenProfile={() => setProfileOpen(true)}
         onOpenShare={() => setShareOpen(true)}
         onOpenPro={() => setProOpen(true)}
+        showWires={showWires}
+        onToggleWires={() => setShowWires((p) => !p)}
+        onNewFile={() => handleAddNode('python')}
+        onOpenLocalFiles={() => localFilesInputRef.current?.click()}
+        onOpenFolder={() => void handleOpenFolder()}
+        onSaveWorkspace={() => void handleSaveAllToDisk()}
+        onCloseWorkspace={handleCloseWorkspace}
+        onRunPipeline={() => void handleRunPipeline()}
+        onFitView={() => fitView({ padding: 0.2, duration: 280 })}
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -1915,7 +1948,7 @@ function DraftCanvas() {
               ref={localFilesInputRef}
               type="file"
               multiple
-              accept=".py,.js,.jsx,.ts,.tsx,.html,.htm,.css,.cpp,.cc,.cxx,.hpp,.c,.h,.cs,.java,.json,.md,.txt"
+              accept=".py,.js,.jsx,.ts,.tsx,.html,.htm,.css,.cpp,.cc,.cxx,.hpp,.c,.h,.cs,.java,.json,.md,.txt,.xml,.kt,.kts,.gradle,.properties,.toml,.yml,.yaml,.sh"
               className="hidden"
               onChange={(e) => {
                 void handleOpenLocalFiles(e.target.files);
@@ -1926,10 +1959,12 @@ function DraftCanvas() {
             <CanvasToolbar
               toolMode={activeToolMode}
               ciprOpen={ciprOpen}
+              showWires={showWires}
               isRunningPipeline={isRunningPipeline}
               onToolModeChange={setToolMode}
               onAddNode={handleAddNode}
               onFitView={() => fitView({ padding: 0.2, duration: 280 })}
+              onToggleWires={() => setShowWires((p) => !p)}
               onToggleCipr={() => {
                 if (!ciprOpen) {
                   setCiprScope('canvas');

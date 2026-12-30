@@ -43,6 +43,7 @@ type CodeNodeProps = NodeProps & {
   data: DraftNodeData & {
     callbacks?: CodeNodeCallbacks;
     connectTargets?: ConnectTargetOption[];
+    showPorts?: boolean;
   };
 };
 
@@ -65,6 +66,7 @@ export const CodeNode = memo(function CodeNode({ id, data, selected }: CodeNodeP
   const callbacks = data.callbacks;
   const connectTargets = data.connectTargets ?? [];
   const connectedCount = connectTargets.filter((t) => t.connected).length;
+  const showPorts = Boolean(data.showPorts);
   const [tall, setTall] = useState(false);
   const [minimized, setMinimized] = useState(false);
   const [connectOpen, setConnectOpen] = useState(false);
@@ -145,19 +147,25 @@ export const CodeNode = memo(function CodeNode({ id, data, selected }: CodeNodeP
           </>
         )}
 
-        {/* Labeled Target (IN) Handle */}
+        {/* Labeled Target (IN) Handle (visible in Pipeline Mode) */}
         <Handle
           type="target"
           position={Position.Left}
           title="IN — Drop a wire here from another frame's OUT port"
-          className="!h-3.5 !w-3.5 !rounded-full !border-2 !border-[#7a7a7a] !bg-[#141414] hover:!border-[#0d99ff] hover:!bg-[#0d99ff]"
+          className={
+            showPorts
+              ? '!h-3.5 !w-3.5 !rounded-full !border-2 !border-[#7a7a7a] !bg-[#141414] hover:!border-[#0d99ff] hover:!bg-[#0d99ff]'
+              : '!pointer-events-none !opacity-0'
+          }
         />
-        <span
-          className="pointer-events-none absolute -left-[31px] top-1/2 -translate-y-1/2 select-none rounded-[2px] border border-[#2d2d2d] bg-[#181818]/90 px-1 py-[1px] font-mono text-[8.5px] font-semibold tracking-wider text-[#7a7a7a]"
-          aria-hidden="true"
-        >
-          IN
-        </span>
+        {showPorts && (
+          <span
+            className="pointer-events-none absolute -left-[31px] top-1/2 -translate-y-1/2 select-none rounded-[2px] border border-[#2d2d2d] bg-[#181818]/90 px-1 py-[1px] font-mono text-[8.5px] font-semibold tracking-wider text-[#7a7a7a]"
+            aria-hidden="true"
+          >
+            IN
+          </span>
+        )}
 
         {/* VS Code 30px Editor Tab Strip */}
         <div
@@ -513,19 +521,25 @@ export const CodeNode = memo(function CodeNode({ id, data, selected }: CodeNodeP
           </>
         )}
 
-        {/* Labeled Source (OUT) Handle */}
+        {/* Labeled Source (OUT) Handle (visible in Pipeline Mode) */}
         <Handle
           type="source"
           position={Position.Right}
           title="OUT — Drag to another frame's IN port to pass output"
-          className="!h-3.5 !w-3.5 !rounded-full !border-2 !border-[#0d99ff] !bg-[#141414] hover:!bg-[#0d99ff]"
+          className={
+            showPorts
+              ? '!h-3.5 !w-3.5 !rounded-full !border-2 !border-[#0d99ff] !bg-[#141414] hover:!bg-[#0d99ff]'
+              : '!pointer-events-none !opacity-0'
+          }
         />
-        <span
-          className="pointer-events-none absolute -right-[38px] top-1/2 -translate-y-1/2 select-none rounded-[2px] border border-[#0d99ff]/40 bg-[#181818]/90 px-1 py-[1px] font-mono text-[8.5px] font-semibold tracking-wider text-[#4db8ff]"
-          aria-hidden="true"
-        >
-          OUT
-        </span>
+        {showPorts && (
+          <span
+            className="pointer-events-none absolute -right-[38px] top-1/2 -translate-y-1/2 select-none rounded-[2px] border border-[#0d99ff]/40 bg-[#181818]/90 px-1 py-[1px] font-mono text-[8.5px] font-semibold tracking-wider text-[#4db8ff]"
+            aria-hidden="true"
+          >
+            OUT
+          </span>
+        )}
       </div>
     </div>
   );

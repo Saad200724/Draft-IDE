@@ -2,7 +2,7 @@ import type { Edge, Node } from '@xyflow/react';
 import { inferKindFromPath, splitFilePath } from '../components/FileTypeIcon';
 import type { DraftNodeData } from '../types/draft';
 
-export const MAX_FOLDER_FILES = 60;
+export const MAX_FOLDER_FILES = 250;
 export const MAX_FILE_BYTES = 262_144; // 256 KB
 
 export const IGNORED_DIRS = new Set([
@@ -56,6 +56,12 @@ const SUPPORTED_EXTENSIONS = [
   '.xml',
   '.svg',
   '.sh',
+  '.bat',
+  '.kt',
+  '.kts',
+  '.gradle',
+  '.properties',
+  '.toml',
 ];
 
 const PRIORITY_BASENAMES = [
@@ -155,6 +161,16 @@ export function buildWorkspaceFromFolder(
     };
   });
 
+function isBrowserScriptCandidate(title: string, code: string): boolean {
+  const base = splitFilePath(title).basename.toLowerCase();
+  if (!/\.(js|mjs)$/.test(base)) return false;
+  if (base.includes('.config.') || base.endsWith('.min.js') || base.endsWith('.spec.js') || base.endsWith('.test.js')) {
+    return false;
+  }
+  if (/\bmodule\.exports\b|\bexports\.\w+\s*=/.test(code)) return false;
+  return true;
+}
+
   // Auto-wire local CSS/JS files in the same folder to index.html if present
   const edges: Edge[] = [];
   const indexHtml = nodes.find(
@@ -164,9 +180,15 @@ export function buildWorkspaceFromFolder(
     const htmlFolder = splitFilePath(indexHtml.data.title).folder;
     for (const n of nodes) {
       if (n.id === indexHtml.id) continue;
-      if (n.data.kind !== 'css' && n.data.kind !== 'javascript') continue;
       const folder = splitFilePath(n.data.title).folder;
-      if (folder === htmlFolder) {
+      if (folder !== htmlFolder) continue;
+      if (n.data.kind === 'css') {
+        edges.push({
+          id: `e-fld-${n.id}-${indexHtml.id}`,
+          source: n.id,
+          target: indexHtml.id,
+        });
+      } else if (n.data.kind === 'javascript' && isBrowserScriptCandidate(n.data.title, n.data.code)) {
         edges.push({
           id: `e-fld-${n.id}-${indexHtml.id}`,
           source: n.id,
